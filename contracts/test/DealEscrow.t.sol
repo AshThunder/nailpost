@@ -183,6 +183,18 @@ contract DealEscrowTest is Test {
         assertEq(IERC20(USDC).balanceOf(funder) - bal, 200e6);
     }
 
+    function test_lowGas_cannotSkipReceipt() public {
+        uint256 id = _create(200e6);
+        DealEscrow.Deal memory d = escrow.getDeal(id);
+        vm.warp(d.terms.postBy + escrow.POST_GRACE() + 1);
+        // Enough gas for the refund itself but not for the receipt: must revert, not settle without a receipt.
+        (bool ok, bytes memory ret) = address(escrow).call{gas: 300_000}(abi.encodeCall(DealEscrow.refundTimeout, (id)));
+        assertFalse(ok);
+        assertEq(bytes4(ret), DealEscrow.LowGas.selector);
+        escrow.refundTimeout(id);
+        assertEq(uint8(escrow.getDeal(id).status), uint8(DealEscrow.Status.Refunded));
+    }
+
     function test_timeout_unclaimed() public {
         uint256 id = _create(200e6);
         _live(id, 9);

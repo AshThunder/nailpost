@@ -1,0 +1,11 @@
+deal 1 created tx 0x4520f414fca8c48c09f5877593a411b44e95c30ece1bff7845a7eb94fd5cf6a4 gas 832699; circuit 1.2.468.tape container 0x82AcFd123D58E179c6b2206D6DE30CFDd22926De
+container holds 500.0 USDC; circuit owner is escrow: true
+post check: pass post-ok [["syndication",true,true,[]],["fxtwitter",true,false,[]]]
+submitPost tx 0x1974448304de6e1bb2044de86b22e6064c64c8a9c3b66db29b0b224da9c8f4ab; status Live, hold ends 2026-12-02T22:01:44.000Z
+hold check before window ends: none [ 'hold window ends at 1796248904' ]
+hold check after window: pass hold-ok
+claim (sent by a third party) tx 0x64b598eb9c18adcf55cd5824375f3cc0c68731873e14f4adf0ce9980b8b38f27: KOL +487.5 USDC, treasury +12.5 USDC, container left 0.0
+receipt.json in container: {"deal":1,"status":"paid","post":"2120843420050809214","handle":"tapeoutcf","amount":"500000000","token":"0x74b7f16337b8972027f6196a17a631ac6de26d22","kol":"0x90f79bf6eb2c4f870365e785982e1f101e93b906","funder":"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc","settledAt":1796248987}
+deal 2: wrong-account post check -> fail none [ 'posted by @TapeOutCF, not @someone_else' ]
+refundTimeout tx 0x4441e3aa441802ed52ea25210d7c7998b36df31ca82a225ceb9ec6b8508015ed: project +120.0 USDC
+receipt.json: {"deal":2,"status":"refunded","post":"0","handle":"someone_else","amount":"120000000","token":"0x74b7f16337b8972027f6196a17a631ac6de26d22","kol":"0x90f79bf6eb2c4f870365e785982e1f101e93b906","funder":"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc","settledAt":1796339069}

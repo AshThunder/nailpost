@@ -82,6 +82,7 @@ contract DealEscrow is EIP712, ReentrancyGuard, Pausable, Ownable {
     bytes public constant NETLIST = hex"00000002000002";
     uint64 public constant POST_GRACE = 1 days;
     uint64 public constant CLAIM_GRACE = 3 days;
+    uint256 public constant RECEIPT_GAS = 450_000;
     uint16 public constant MAX_BPS = 1000;
 
     ITransistors public immutable transistors;
@@ -114,6 +115,7 @@ contract DealEscrow is EIP712, ReentrancyGuard, Pausable, Ownable {
     error TooEarly();
     error TooLate();
     error NotKol();
+    error LowGas();
     error FeeTooLow(uint256 sent, uint256 required);
 
     constructor(
@@ -323,7 +325,9 @@ contract DealEscrow is EIP712, ReentrancyGuard, Pausable, Ownable {
             '","funder":"', d.funder.toHexString(),
             '","settledAt":', block.timestamp.toString(), "}"
         );
-        try registry.putFile(d.container, "/receipt.json", "application/json", sha256(body), body) {
+        // Keep enough gas for the receipt so a wallet's gas estimate can't skip it silently.
+        if (gasleft() < (RECEIPT_GAS * 64) / 63 + 10_000) revert LowGas();
+        try registry.putFile{gas: RECEIPT_GAS}(d.container, "/receipt.json", "application/json", sha256(body), body) {
             emit ReceiptWritten(dealId, d.container, true);
         } catch {
             emit ReceiptWritten(dealId, d.container, false);
