@@ -1,0 +1,13 @@
+{
+  "name": "nailpost-verifier",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "watch": "node src/watch.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "ethers": "^6.13.4"
+  }
+}
