@@ -4,7 +4,7 @@ Escrow for paid promotional posts on X, built on X Layer and TapeOut. A project 
 
 **Status: mainnet launch is pending.** Nothing has been deployed to X Layer mainnet or TapeKit. The public site is a labelled demo: you can click through the full flow with simulated data. No real funds move.
 
-- App (demo): see the repository homepage once the site is live
+- App (demo): https://nailpost.vercel.app
 - Source: this repository
 
 ## How it works on TapeOut / X Layer
