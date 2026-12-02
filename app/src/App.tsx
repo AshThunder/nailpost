@@ -37,7 +37,7 @@ function Header({ route }: { route: string }) {
   const w = useWallet()
   const active = (h: string) => h === '#/' ? route === '/' : route.startsWith(h.slice(1)) || (h === '#/deals' && /^\/(d|r|campaign)\//.test(route)) || (h === '#/creator' && route.startsWith('/c/'))
   return (
-    <header className="nav">
+    <header className="nav field-bg">
       <div className="wrap">
         <a className="logo" translate="no" href="#/"><Logo />Nailpost</a>
         <nav className="links" aria-label="Main">

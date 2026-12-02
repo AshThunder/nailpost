@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { addrEq, campaignTitle, chainTime, claimSlotTx, fmtAmount, isDemo, platformBps, readCampaign, revertReason, trancheAmount, SLOT_TTL } from '@/lib/chain'
 import { useWallet } from '@/lib/wallet'
-import { Check, Field, Loading, slotState, useAction, useData } from '@/components/bits'
+import { Field, Loading, slotState, useAction, useData } from '@/components/bits'
 import { fmtDate } from '@/lib/time'
 
 export default function ClaimPage({ id }: { id: number }) {
@@ -34,15 +34,14 @@ export default function ClaimPage({ id }: { id: number }) {
 
   return (
     <>
-      <section className="page-top">
+      <section className="page-top field-bg">
         <div className="wrap">
           <p className="kicker"><span>Claim link</span><span aria-hidden="true">/</span><span>Campaign {id}</span></p>
           <h1 className="md">{campaignTitle(c)}</h1>
-          <p>Get paid {fmtAmount(t.token, per - (per * bps) / 10000n)} for one post on X that meets the terms and stays up. The money is already locked on X Layer.</p>
+          <p>Get paid {fmtAmount(t.token, per - (per * bps) / 10000n)} for one verified post. The fee is already locked on X Layer.</p>
           <div className="stats">
             <div><strong>{open.length} of {c.deals.length}</strong>Slots open</div>
-            <div><strong>{fmtDate(t.postBy)}</strong>Post verified by</div>
-            <div><strong>{t.at.length === 1 ? fmtDate(t.at[0]) : `${t.at.length} payouts`}</strong>{t.at.length === 1 ? 'Paid after a check on' : `from ${fmtDate(t.at[0])}`}</div>
+            <div><strong>{fmtDate(t.postBy)}</strong>Post by</div>
           </div>
         </div>
       </section>
@@ -75,23 +74,17 @@ export default function ClaimPage({ id }: { id: number }) {
             )}
           </form>
           <div className="side">
-            <div className="card ink">
-              <h3>What your post needs</h3>
-              <div className="steps">
-                <div className="step done"><span className="d"><Check /></span><div><b>Posted from your handle</b><span>The verifier checks the author matches.</span></div></div>
-                {t.link && <div className="step done"><span className="d"><Check /></span><div><b>Includes {t.link}</b><span>As a link or in the text.</span></div></div>}
-                {t.tag && <div className="step done"><span className="d"><Check /></span><div><b>Includes {t.tag}</b><span>Exact tag or mention.</span></div></div>}
-                {t.text && <div className="step done"><span className="d"><Check /></span><div><b>Says “{t.text}”</b><span>Exact text, any case.</span></div></div>}
-                <div className="step done"><span className="d"><Check /></span><div><b>Stays up</b><span>{t.at.length === 1 ? `Checked again on ${fmtDate(t.at[0])} before payout.` : `Checked before each of ${t.at.length} payouts.`}</span></div></div>
-              </div>
-            </div>
             <div className="card">
-              <h3>Payout</h3>
+              <h3>The post must</h3>
               <dl className="kv">
-                {t.at.map((a, i) => { const g = trancheAmount(t, i); return <div key={i}><dt>{t.at.length > 1 ? `Payout ${i + 1}, ${fmtDate(a)}` : `After ${fmtDate(a)}`}</dt><dd>{fmtAmount(t.token, g - (g * bps) / 10000n)}</dd></div> })}
+                <div><dt>Come from</dt><dd>your claimed handle</dd></div>
+                {t.link && <div><dt>Include</dt><dd>{t.link}</dd></div>}
+                {t.tag && <div><dt>Include</dt><dd>{t.tag}</dd></div>}
+                {t.text && <div><dt>Say</dt><dd>“{t.text}”</dd></div>}
+                {t.at.map((a, i) => { const g = trancheAmount(t, i); return <div key={i}><dt>{t.at.length > 1 ? `Payout ${i + 1}, ${fmtDate(a)}` : `Paid after ${fmtDate(a)}`}</dt><dd>{fmtAmount(t.token, g - (g * bps) / 10000n)}</dd></div> })}
                 <div><dt>Platform fee</dt><dd>{Number(bps) / 100}% of each payout</dd></div>
               </dl>
-              <p className="hint">Post within 72 hours of claiming or the slot reopens for someone else.</p>
+              <p className="hint">Post within 72 hours of claiming or the slot reopens.</p>
             </div>
           </div>
         </div>

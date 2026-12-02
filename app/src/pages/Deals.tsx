@@ -11,7 +11,7 @@ export default function Deals() {
   const mine = (f: string) => addrEq(f, w.address)
   return (
     <>
-      <section className="page-top">
+      <section className="page-top field-bg">
         <div className="wrap">
           <h1 className="md">Deals</h1>
           <p>Every campaign and every creator slot. Each row is one deal with its own container on X Layer.</p>

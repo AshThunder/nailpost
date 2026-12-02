@@ -19,7 +19,7 @@ export default function ReceiptPage({ id }: { id: number }) {
   const fees = paid.reduce((s, e) => s + (e.args.fee as bigint), 0n)
   const kind = d.status === 'Paid' ? 'paid' : d.status === 'Refunded' ? 'refunded' : 'partial'
   return (
-    <div className="rcpt-stage">
+    <div className="rcpt-stage field-bg">
       <div className="wrap">
         <article className="rcpt" aria-labelledby="rt">
           <div className="tagline"><span>On-chain receipt · deal {id}</span><span className={`stamp ${kind}`}>{kind === 'paid' ? 'PAID' : kind === 'refunded' ? 'REFUNDED' : 'IN PROGRESS'}</span></div>

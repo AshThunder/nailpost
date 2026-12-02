@@ -33,7 +33,7 @@ export default function Inbox() {
 
   return (
     <>
-      <section className="page-top">
+      <section className="page-top field-bg">
         <div className="wrap">
           <h1 className="md">Creator inbox</h1>
           <p>Your slots, what is due, and campaigns with open slots.{isDemo() && w.role !== 'creator' ? ' You are viewing as the project; switch to Creator in the demo bar.' : ''}</p>

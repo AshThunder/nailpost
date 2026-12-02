@@ -118,26 +118,23 @@ export default function NewCampaign() {
 
   return (
     <>
-      <section className="page-top">
+      <section className="page-top field-bg">
         <div className="wrap">
           <h1>Describe the campaign.</h1>
-          <p>One sentence is enough. You get an editable draft. Nothing is funded until you confirm.</p>
+          <p>One sentence is enough. Nothing is funded until you confirm.</p>
         </div>
       </section>
       <div className="wrap main-pad">
         <div className="chat">
-          <div className="msg-a"><span className="av" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="#FFC61A" /></svg></span>
-            <div className="bub">How many creators, how much in total, how long the posts must stay up, and what must each post contain?</div></div>
+          <div className="msg-a"><div className="bub">How many creators, how much in total, how long the posts must stay up, and what must each post contain?</div></div>
 
           {sentence && (
             <div className="msg-u" aria-label="Your campaign sentence">
               <Sentence text={sentence} spans={parsed?.spans ?? []} />
-              <span className="meta">Colours show what was read from your sentence. Each maps to a field in the draft.</span>
             </div>
           )}
           {parsed && d && (
-            <div className="msg-a"><span className="av" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="#FFC61A" /></svg></span>
-              <div className="bub" aria-live="polite">
+            <div className="msg-a"><div className="bub" aria-live="polite">
                 Draft ready: {d.slots || '?'} slots at {shown(d.perSlot) || '?'} {d.token}, posts up for {d.durationDays} days{d.stages ? `, paid in ${d.split.length} stages` : ', paid once at the end'}.
                 {' '}{v?.ok ? 'Nothing is funded until you confirm.' : 'A few fields need a look before you can confirm.'}
                 {' '}<span className="src">{parsed.source === 'gemini' ? 'Read by Gemini, checked here' : 'Read by the built-in parser'}</span>
@@ -208,24 +205,17 @@ export default function NewCampaign() {
               </form>
 
               <div className="side">
-                <div className="prev">
-                  <h2>Each creator is paid like this</h2>
-                  {sch && v?.ok ? (
-                    <ul className="progress">
-                      <li><span>Post by</span><span className="st">{fmtDate(sch.postBy)}</span></li>
-                      {sch.at.map((t, i) => {
-                        const g = parseUnits(String(d.perSlot), 6) * BigInt(sch.bps[i]) / 10000n
-                        return <li key={i}><span>{sch.at.length > 1 ? `Payout ${i + 1} after a check on` : 'Paid after a check on'} {fmtDate(t)}</span><span className="st">{fmtAmount(tokenAddr(tokenSym), g - (g * bps) / 10000n)}</span></li>
-                      })}
-                    </ul>
-                  ) : <p className="hint" style={{ color: '#B4B7C8' }}>Fix the highlighted fields to see the dates.</p>}
-                </div>
                 <div className="card">
-                  <h2>Cost</h2>
+                  <h2>Cost and payout</h2>
                   <dl className="cost" style={{ marginTop: 16 }}>
                     <div><dt>Locked for creators</dt><dd>{Number.isFinite(d.total) ? d.total.toLocaleString('en-US', { minimumFractionDigits: 2 }) : '?'} {tokenSym}</dd></div>
                     <div><dt>Setup, paid now ({d.slots || 0} × {fee1 != null ? formatEther(fee1) : '…'})</dt><dd>{setupTotal != null ? formatEther(setupTotal) : '…'} OKB</dd></div>
                     <div><dt>Platform fee, on each payout only</dt><dd>{Number(bps) / 100}%</dd></div>
+                    {sch && v?.ok && <div><dt>Post by</dt><dd>{fmtDate(sch.postBy)}</dd></div>}
+                    {sch && v?.ok && sch.at.map((t, i) => {
+                      const g = parseUnits(String(d.perSlot), 6) * BigInt(sch.bps[i]) / 10000n
+                      return <div key={i}><dt>{sch.at.length > 1 ? `Payout ${i + 1}, ${fmtDate(t)}` : `Paid after ${fmtDate(t)}`}</dt><dd>{fmtAmount(tokenAddr(tokenSym), g - (g * bps) / 10000n)}</dd></div>
+                    })}
                     <div className="tot"><dt>Funds locked today</dt><dd>{Number.isFinite(d.total) ? d.total.toLocaleString('en-US', { minimumFractionDigits: 2 }) : '?'} {tokenSym}</dd></div>
                   </dl>
                   <button type="button" className="btn k lg full" style={{ marginTop: 20 }} disabled={!!act.busy || !v?.ok} onClick={() => void confirm()}>

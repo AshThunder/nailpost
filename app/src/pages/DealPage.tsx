@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import {
-  addrEq, chainTime, circuitName, claimLink, claimTrancheTx, dealEvents, demoFailProof, fetchProof, fmtAmount, gatewayUrl, isDemo, parseProof,
-  platformBps, readDeal, refundOnFailTx, refundTimeoutTx, revertReason, revokeClaimTx, reopenLapsedTx, skipTo, submitPostTx, tokenBalance, verifierPage,
+  addrEq, chainTime, claimLink, claimTrancheTx, dealEvents, demoFailProof, fetchProof, fmtAmount, gatewayUrl, isDemo, parseProof,
+  platformBps, readDeal, refundOnFailTx, refundTimeoutTx, revertReason, revokeClaimTx, reopenLapsedTx, skipTo, submitPostTx, verifierPage,
   REFUND_REASON, SLOT_TTL, trancheAmount, CLAIM_GRACE, POST_GRACE, type Deal, type DealEvent, type VerifierResult,
 } from '@/lib/chain'
 import { useWallet } from '@/lib/wallet'
@@ -26,8 +26,8 @@ export default function DealPage({ id }: { id: number }) {
   const w = useWallet()
   const { data, error } = useData(async () => {
     const d = await readDeal(id)
-    const [events, now, bps, held] = await Promise.all([dealEvents(id), chainTime(), platformBps(), tokenBalance(d.terms.token, d.container)])
-    return { d, events, now: Number(now), bps, held }
+    const [events, now, bps] = await Promise.all([dealEvents(id), chainTime(), platformBps()])
+    return { d, events, now: Number(now), bps }
   }, [id])
   const [post, setPost] = useState('')
   const [proof, setProof] = useState('')
@@ -36,7 +36,7 @@ export default function DealPage({ id }: { id: number }) {
 
   if (error) return <div className="wrap"><p className="alert" role="alert" style={{ marginTop: 40 }}>{error}</p></div>
   if (!data) return <Loading />
-  const { d, events, now, bps, held } = data
+  const { d, events, now, bps } = data
   if (d.status === 'None') return <div className="wrap main-pad"><div className="empty" style={{ marginTop: 40 }}><h2>No deal {id}</h2><p><a href="#/deals">See all deals</a>.</p></div></div>
   const t = d.terms
   const s = slotState(d)
@@ -130,13 +130,12 @@ export default function DealPage({ id }: { id: number }) {
 
   return (
     <>
-      <section className="page-top">
+      <section className="page-top field-bg">
         <div className="wrap">
           <p className="kicker"><a href="#/deals">Deals</a><span aria-hidden="true">/</span><a href={`#/campaign/${d.campaignId}`}>Campaign {d.campaignId}</a><span aria-hidden="true">/</span><span>Deal {id}</span></p>
           <h1 className="md">{t.handle ? `@${t.handle}` : `Open slot`}</h1>
           <div className="stats">
             <div><strong>{fmtAmount(t.token, t.amount)}</strong>Deal amount</div>
-            <div><strong>{fmtAmount(t.token, held)}</strong>In its container</div>
             <div><strong>{fmtAmount(t.token, d.released)}</strong>Released</div>
             <div><strong><StatusChip d={d} /></strong>Status</div>
           </div>
@@ -174,23 +173,15 @@ export default function DealPage({ id }: { id: number }) {
               <h3>{t.at.length > 1 ? 'Payouts (in stages)' : 'Payout'}</h3>
               <Schedule d={d} bps={bps} />
             </div>
-            <div className="card ink">
+            <div className="card">
               <h3>The post must</h3>
               <dl className="kv">
                 <div><dt>Come from</dt><dd>{t.handle ? '@' + t.handle : 'the claimed handle'}</dd></div>
-                {t.link && <div><dt>Include link</dt><dd>{t.link}</dd></div>}
+                {t.link && <div><dt>Include</dt><dd>{t.link}</dd></div>}
                 {t.tag && <div><dt>Include</dt><dd>{t.tag}</dd></div>}
                 {t.text && <div><dt>Say</dt><dd>“{t.text}”</dd></div>}
-                <div><dt>Be verified by</dt><dd>{fmtDate(t.postBy)}</dd></div>
-              </dl>
-            </div>
-            <div className="card">
-              <h3>On X Layer</h3>
-              <dl className="kv">
+                <div><dt>Post by</dt><dd>{fmtDate(t.postBy)}</dd></div>
                 <div><dt>Container</dt><dd>{short(d.container)}</dd></div>
-                <div><dt>Circuit</dt><dd>{circuitName(d.circuitId)}</dd></div>
-                <div><dt>Project</dt><dd>{short(d.funder)}</dd></div>
-                {t.handle && <div><dt>Creator wallet</dt><dd>{short(t.kol)}</dd></div>}
               </dl>
               {gatewayUrl(d.circuitId) && <p className="hint"><a href={gatewayUrl(d.circuitId) + '/receipt.json'} target="_blank" rel="noreferrer">Open receipt on TapeKit</a></p>}
             </div>
