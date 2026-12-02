@@ -35,4 +35,4 @@ const d = {
   tokens: { USDC: X.usdc, USDT: X.usdt, USDT0: X.usdt0 }, registry: X.registry, opener: X.opener,
 };
 saveDeploy(d);
-console.log(JSON.stringify({ ...d, nandStock: (await esc.nandStock()).toString(), setupFee: (await esc.setupFee()).toString() }, null, 2));
+console.log(JSON.stringify({ ...d, nandStock: (await esc.nandStock()).toString(), setupFee1: (await esc.setupFee(1)).toString(), setupFee3: (await esc.setupFee(3)).toString() }, null, 2));

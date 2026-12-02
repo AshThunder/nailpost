@@ -1,5 +1,7 @@
 # Nailpost demo video script (under 3 minutes)
 
+> Note (Dec 2026): this script was written for the single-deal UI and needs re-recording. Current routes: `#/new` (campaign chat), `#/campaign/<id>`, `#/c/<id>` (claim link), `#/d/<id>`, `#/r/<id>`, `#/deals`, `#/creator` (creator inbox).
+
 For X Layer TapeOut Accelerate. Official ask: show the problem, the core features, the target users and business model, and how the project uses TapeOut or related tools. Recommended length is no more than three minutes. Target **about 2:30**; hard stop at 2:50 so the file is safely under the cap.
 
 This is a recorded walkthrough, not a slide deck. Record 16:9, browser zoom about 125%, bookmarks and notifications hidden. Narrate live or record audio in one take. No copyrighted music. The first 15 seconds should make the job obvious even on mute (title, then the first screen).

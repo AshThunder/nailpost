@@ -1,10 +1,12 @@
 /** Minimal ABI encode/decode for the Nailpost escrow. Avoids shipping ethers in the app bundle. */
-export type AbiType = 'address' | 'uint256' | 'uint64' | 'uint32' | 'uint8' | 'bool' | 'string' | 'bytes' | { tuple: AbiType[] }
+export type AbiType = 'address' | 'uint256' | 'uint128' | 'uint64' | 'uint32' | 'uint16' | 'uint8' | 'bool' | 'string' | 'bytes' | { tuple: AbiType[] } | { array: AbiType }
 
-export const TERMS_TYPES: AbiType[] = ['address', 'address', 'uint256', 'uint64', 'uint64', 'uint32', 'string', 'string', 'string', 'string']
-export const DEAL_TYPES: AbiType[] = ['address', 'address', 'uint256', 'uint64', 'uint64', 'uint64', 'uint8', { tuple: TERMS_TYPES }]
+// Terms: kol, token, amount, notBefore, postBy, handle, link, tag, text, at[], bps[]
+export const TERMS_TYPES: AbiType[] = ['address', 'address', 'uint256', 'uint64', 'uint64', 'string', 'string', 'string', 'string', { array: 'uint64' }, { array: 'uint16' }]
+// Deal: funder, container, circuitId, campaignId, released, okbLeft, createdAt, acceptedAt, claimedAt, postId, nextTranche, open, status, terms
+export const DEAL_TYPES: AbiType[] = ['address', 'address', 'uint256', 'uint256', 'uint256', 'uint128', 'uint64', 'uint64', 'uint64', 'uint64', 'uint8', 'bool', 'uint8', { tuple: TERMS_TYPES }]
 
-const isDyn = (t: AbiType) => t === 'string' || t === 'bytes' || (typeof t === 'object' && t.tuple.some(isDyn))
+const isDyn = (t: AbiType): boolean => t === 'string' || t === 'bytes' || (typeof t === 'object' && ('array' in t || t.tuple.some(isDyn)))
 const word = (n: bigint) => n.toString(16).padStart(64, '0')
 const strip = (h: string) => (h.startsWith('0x') || h.startsWith('0X') ? h.slice(2) : h).toLowerCase()
 const readWord = (hex: string, byteOff: number) => BigInt('0x' + (hex.slice(byteOff * 2, byteOff * 2 + 64) || '0'))
@@ -29,6 +31,11 @@ function encDynamic(t: AbiType, v: unknown): string {
     const b = new Uint8Array(h.length / 2)
     for (let i = 0; i < b.length; i++) b[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16)
     return encBytes(b)
+  }
+  if (typeof t === 'object' && 'array' in t) {
+    const arr = v as unknown[]
+    if (isDyn(t.array)) throw new Error('arrays of dynamic types are not supported')
+    return word(BigInt(arr.length)) + arr.map((x) => encStatic(t.array, x)).join('')
   }
   if (typeof t === 'object') return encodeTuple(t.tuple, v as unknown[])
   throw new Error('not a dynamic type')
@@ -69,6 +76,10 @@ function decDynamic(t: AbiType, hex: string, abs: number): unknown {
     const arr = new Uint8Array((b.length - 2) / 2)
     for (let i = 0; i < arr.length; i++) arr[i] = parseInt(b.slice(2 + i * 2, 4 + i * 2), 16)
     return new TextDecoder().decode(arr)
+  }
+  if (typeof t === 'object' && 'array' in t) {
+    const n = Number(readWord(hex, abs))
+    return decodeTuple(Array.from({ length: n }, () => t.array), hex, abs + 32)
   }
   if (typeof t === 'object') return decodeTuple(t.tuple, hex, abs)
   throw new Error('not a dynamic type')

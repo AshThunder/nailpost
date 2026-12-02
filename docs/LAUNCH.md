@@ -151,12 +151,12 @@ The publisher wallet must be a plain EOA, same reason as step 2.
 Do these on the real gateway, not the local `scripts/deweb-serve.mjs` stand-in.
 
 1. Open `https://<id>-2-<processor>.tapekit.org/` and `.../index.html`. The title should be "Nailpost: pay for posts that stay up".
-2. Confirm JS, CSS, favicon, and the five IBM Plex `.woff2` files return 200. A hard refresh should still work (relative `./` asset paths).
-3. Deep links: `#/new`, `#/creator`, and later `#/d/1`.
+2. Confirm JS, CSS, favicon, and the Bricolage Grotesque, Hanken Grotesk and JetBrains Mono `.woff2` files return 200. A hard refresh should still work (relative `./` asset paths).
+3. Deep links: `#/new`, `#/deals`, `#/creator`, and later `#/campaign/1`, `#/c/1`, `#/d/1`, `#/r/1`.
 4. In a clean profile, connect OKX Wallet (or any EIP-1193 wallet). The app should ask to switch to / add X Layer (chain 196).
 5. From the project wallet, create a 1 USDC deal with a real public post's terms. Confirm the container's USDC balance is the principal and the circuit name is `<n>.2.<processor>.tape`.
 6. From the creator wallet, paste the post link, check it, and submit the proof. If the gateway blocks the verifier fetch, the paste box and "Open verifier" link must appear; complete the path by pasting.
-7. After the hold window (or a short window you set for the demo), claim. Confirm the creator is paid net of 2.5%, the treasury received the fee, the container is empty, and `/receipt.json` is readable at `https://<dealCircuit>-2-<processor>.tapekit.org/receipt.json`.
+7. On the payout date (or a near date you set for the demo), recheck and claim the payout. Confirm the creator is paid net of 2.5%, the treasury received the fee, the container is empty, and `/receipt.json` is readable at `https://<dealCircuit>-2-<processor>.tapekit.org/receipt.json`.
 8. Optionally run the timeout refund on a second deal that never gets a post.
 9. Walk the same flow on a phone-width window.
 

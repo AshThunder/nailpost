@@ -1,70 +1,60 @@
-import { useEffect, useState } from 'react'
-import { Choice } from '@/components/ui/choice'
-import { Button } from '@/components/ui/button'
-import { StatusTag, Notice } from '@/components/bits'
-import { fmtAmount, listDeals, revertReason, type Deal } from '@/lib/chain'
-import { fmtDate } from '@/lib/time'
-
-export function DealTable({ deals, empty }: { deals: Deal[]; empty: string }) {
-  if (!deals.length) return <p className="py-10 text-center text-sm text-muted-foreground">{empty}</p>
-  return (
-    <table className="w-full text-sm">
-      <thead>
-        <tr className="border-b border-border text-left text-muted-foreground">
-          <th className="py-2.5 pr-4 font-normal">Deal</th><th className="py-2.5 pr-4 font-normal">Creator</th>
-          <th className="py-2.5 pr-4 text-right font-normal">Amount</th><th className="py-2.5 pr-4 font-normal">Status</th><th className="py-2.5 font-normal">Next date</th>
-        </tr>
-      </thead>
-      <tbody>
-        {deals.map((d) => (
-          <tr key={d.id} className="group cursor-pointer border-b border-border last:border-b-0 hover:bg-muted active:bg-secondary"
-            onClick={() => { location.hash = `#/d/${d.id}` }}>
-            <td className="py-3 pr-4"><a href={`#/d/${d.id}`} className="num font-medium group-hover:underline">#{d.id}</a></td>
-            <td className="py-3 pr-4">@{d.terms.handle}</td>
-            <td className="num py-3 pr-4 text-right">{fmtAmount(d.terms.token, d.terms.amount)}</td>
-            <td className="py-3 pr-4"><StatusTag status={d.status} /></td>
-            <td className="num py-3 text-muted-foreground">
-              {d.status === 'Funded' ? `post by ${fmtDate(d.terms.postBy)}` : d.status === 'Live' ? `hold ends ${fmtDate(d.holdEnds)}` : 'settled'}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
-}
-
-const FILTERS = { all: () => true, open: (d: Deal) => d.status === 'Funded' || d.status === 'Live', settled: (d: Deal) => d.status === 'Paid' || d.status === 'Refunded' }
+import { addrEq, campaignTitle, fmtAmount, groupCampaigns, isDemo, listDeals } from '@/lib/chain'
+import { useWallet } from '@/lib/wallet'
+import { Loading, StatusChip, slotState, useData } from '@/components/bits'
 
 export default function Deals() {
-  const [deals, setDeals] = useState<Deal[] | null>(null)
-  const [err, setErr] = useState<string>()
-  const [filter, setFilter] = useState<keyof typeof FILTERS>('all')
-  useEffect(() => { listDeals().then(setDeals).catch((e) => setErr(revertReason(e))) }, [])
-  const shown = (deals ?? []).filter(FILTERS[filter])
+  const w = useWallet()
+  const { data, error } = useData(listDeals, [])
+  if (error) return <div className="wrap"><p className="alert" role="alert" style={{ marginTop: 40 }}>{error}</p></div>
+  if (!data) return <Loading />
+  const campaigns = groupCampaigns(data)
+  const mine = (f: string) => addrEq(f, w.address)
   return (
-    <div className="grid gap-10">
-      <div className="grid items-end gap-6 md:grid-cols-[1fr_auto]">
-        <div>
-          <h1 className="text-[2rem] leading-tight font-semibold tracking-[-0.02em]">Pay for the post only if it stays up.</h1>
-          <p className="mt-3 max-w-[60ch] text-muted-foreground">
-            A project locks the fee in the deal's own container. The creator posts, a verifier checks X from two sources, and the money moves when the hold window ends. If the post never comes or comes down, it goes back.
-          </p>
-        </div>
-        <Button size="lg" asChild><a href="#/new">New deal</a></Button>
-      </div>
-
-      <section>
-        <div className="mb-3 flex items-center justify-between gap-4">
-          <h2 className="font-semibold">Deals on this escrow</h2>
-          <Choice label="Filter deals" value={filter} onChange={(v) => setFilter(v as keyof typeof FILTERS)}
-            options={[{value:'all',label:'All'},{value:'open',label:'Open'},{value:'settled',label:'Settled'}]} />
-        </div>
-        <div className="rounded-lg border border-border bg-card px-5">
-          {err ? <div className="py-4"><Notice tone="bad">Could not read the chain: {err}</Notice></div>
-            : deals === null ? <p className="py-10 text-center text-sm text-muted-foreground">Reading deals from X Layer…</p>
-            : <DealTable deals={shown} empty={filter === 'all' ? 'No deals yet. Create the first one.' : 'Nothing here.'} />}
+    <>
+      <section className="page-top">
+        <div className="wrap">
+          <h1 className="md">Deals</h1>
+          <p>Every campaign and every creator slot. Each row is one deal with its own container on X Layer.</p>
         </div>
       </section>
-    </div>
+      <div className="wrap main-pad">
+        <div className="stack lift">
+          {campaigns.length === 0 && <div className="empty"><h2>No campaigns yet</h2><p>Start one in the campaign chat.</p><div className="actions"><a className="btn k" href="#/new">Start a campaign</a></div></div>}
+          <div className="grid3">
+            {campaigns.map((c) => {
+              const taken = c.deals.filter((d) => slotState(d) !== 'open').length
+              const done = c.deals.filter((d) => d.status === 'Paid' || d.status === 'Refunded').length
+              return (
+                <a key={c.id} href={`#/campaign/${c.id}`} className={`card ${mine(c.funder) ? 'blu' : 'ink'}`} style={{ display: 'grid', gap: 12 }}>
+                  <span className="mono" style={{ fontSize: 13 }}>Campaign {c.id}{mine(c.funder) && isDemo() ? ' · yours' : ''}</span>
+                  <h2>{campaignTitle(c)}</h2>
+                  <p className="sub">{c.deals.length} slots · {fmtAmount(c.token, c.total)} · {taken} taken · {done} settled</p>
+                </a>
+              )
+            })}
+          </div>
+          <div className="card">
+            <h2>All deals</h2>
+            <div className="scroll-x">
+              <div className="tscroll" role="region" aria-label="Deals table" tabIndex={0}><table className="table" style={{ marginTop: 16 }}>
+                <thead><tr><th scope="col">Deal</th><th scope="col">Campaign</th><th scope="col">Creator</th><th scope="col">Status</th><th scope="col" className="num">Amount</th><th scope="col" className="num">Released</th></tr></thead>
+                <tbody>
+                  {data.map((d) => (
+                    <tr key={d.id}>
+                      <td><a className="rowlink" href={`#/d/${d.id}`}>Deal {d.id}</a></td>
+                      <td><a href={`#/campaign/${d.campaignId}`}>#{d.campaignId}</a></td>
+                      <td>{d.terms.handle ? '@' + d.terms.handle : <span style={{ color: 'var(--mute)' }}>open</span>}</td>
+                      <td><StatusChip d={d} /></td>
+                      <td className="num">{fmtAmount(d.terms.token, d.terms.amount)}</td>
+                      <td className="num">{fmtAmount(d.terms.token, d.released)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
   )
 }

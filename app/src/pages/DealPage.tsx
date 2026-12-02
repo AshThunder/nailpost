@@ -1,199 +1,202 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import { Notice, Row, Section, StatusTag } from '@/components/bits'
-import { TermsCard } from '@/components/TermsCard'
-import { Timeline } from '@/components/Timeline'
+import { useState } from 'react'
 import {
-  REFUND_REASON, cfg, chainTime, circuitName, claimTx, dealEvents, fetchProof, fmtAmount, formatUnits, gatewayUrl, isDemo, parseProof,
-  readDeal, readReceipt, refundOnFailTx, refundTimeoutTx, revertReason, skipHold, submitPostTx, tokenBalance, tokenInfo, verifierPage,
-  type Deal, type DealEvent, type Proof,
+  addrEq, chainTime, circuitName, claimLink, claimTrancheTx, dealEvents, demoFailProof, fetchProof, fmtAmount, gatewayUrl, isDemo, parseProof,
+  platformBps, readDeal, refundOnFailTx, refundTimeoutTx, revertReason, revokeClaimTx, reopenLapsedTx, skipTo, submitPostTx, tokenBalance, verifierPage,
+  REFUND_REASON, SLOT_TTL, trancheAmount, CLAIM_GRACE, POST_GRACE, type Deal, type DealEvent, type VerifierResult,
 } from '@/lib/chain'
-import { fmtDate, fmtSpan, short } from '@/lib/time'
 import { useWallet } from '@/lib/wallet'
+import { Field, Loading, Schedule, StatusChip, slotState, useAction, useData } from '@/components/bits'
+import { fmtDate, fmtDateTime, fmtSpan, short } from '@/lib/time'
 
-const POST_GRACE = 86400n, CLAIM_GRACE = 3n * 86400n
-
-/** Get a signed proof from the verifier. Fetches when the page may; otherwise opens the verifier and takes a pasted proof. */
-function ProofStep({ dealId, kind, post, cta, onProof }: { dealId: number; kind: 'post' | 'hold' | 'check'; post?: string; cta: string; onProof: (p: Proof) => void }) {
-  const [state, setState] = useState<'idle' | 'busy' | 'manual'>('idle')
-  const [note, setNote] = useState<{ tone: 'bad' | 'info' | 'ok'; text: string }>()
-  const [paste, setPaste] = useState('')
-  async function run() {
-    setState('busy'); setNote(undefined)
-    try {
-      const r = await fetchProof(dealId, kind, post)
-      if (r.signature) { setNote({ tone: r.verdict === 'fail' ? 'bad' : 'ok', text: r.verdict === 'fail' ? `Post failed the check: ${r.reasons?.join('; ')}` : 'Both X sources agree. Proof signed.' }); onProof({ dealId: String(r.dealId), postId: r.postId, verdict: r.verdict as Proof['verdict'], checkedAt: String(r.checkedAt), signature: r.signature }) }
-      else setNote({ tone: 'info', text: r.reasons?.length ? r.reasons.join('; ') : 'No proof yet. Try again in a few minutes.' })
-      setState('idle')
-    } catch { setState('manual') }
+function describe(e: DealEvent, d: Deal): string {
+  const a = e.args as Record<string, any>
+  switch (e.name) {
+    case 'DealCreated': return `Funded ${fmtAmount(d.terms.token, d.terms.amount)} into its own container`
+    case 'SlotClaimed': return a.preassigned ? `Pre-assigned to @${a.handle}` : `Claimed by @${a.handle}`
+    case 'SlotReopened': return Number(a.reason) === 1 ? 'Claim revoked by the project; slot reopened' : 'Claim lapsed after 72h; slot reopened'
+    case 'PostAccepted': return `Post ${a.postId} verified and accepted`
+    case 'TranchePaid': return `${d.terms.at.length > 1 ? `Payout ${Number(a.index) + 1}` : 'Payout'}: ${fmtAmount(d.terms.token, a.net)} to the creator, ${fmtAmount(d.terms.token, a.fee)} fee`
+    case 'Refunded': return `Refunded ${fmtAmount(d.terms.token, a.amount)} to the project. ${REFUND_REASON[Number(a.reason)] ?? ''}`
+    case 'ReceiptWritten': return a.ok ? 'Receipt written into the container' : 'Receipt write skipped'
+    default: return e.name
   }
-  return (
-    <div className="grid gap-3">
-      <div className="flex flex-wrap gap-3">
-        <Button onClick={run} disabled={state === 'busy' || (kind === 'post' && !post)}>{state === 'busy' ? 'Checking X…' : cta}</Button>
-        {state === 'manual' && <Button variant="outline" asChild><a href={verifierPage(dealId, kind, post)} target="_blank" rel="noreferrer">Open verifier</a></Button>}
-      </div>
-        {state === 'manual' && (
-          <div className="field page-enter grid gap-1.5">
-            <Label htmlFor={`proof-${kind}`}>Paste the proof from the verifier page</Label>
-            <p className="text-xs text-muted-foreground">This page can't reach the verifier directly. Open it, copy the proof, paste it here.</p>
-            <Textarea id={`proof-${kind}`} className="num min-h-24 text-xs" value={paste} onChange={(e) => setPaste(e.target.value)} placeholder='{"dealId":…,"signature":"0x…"}' />
-            <div><Button variant="outline" onClick={() => { try { onProof(parseProof(paste, dealId)); setNote({ tone: 'ok', text: 'Proof loaded.' }) } catch (e: any) { setNote({ tone: 'bad', text: e.message }) } }}>Use this proof</Button></div>
-          </div>
-        )}
-      {note && <Notice tone={note.tone}>{note.text}</Notice>}
-    </div>
-  )
-}
-
-function useTx(after: () => void) {
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState<string>()
-  const send = async (fn: () => Promise<any>) => {
-    setBusy(true); setErr(undefined)
-    try { await fn(); after() } catch (e) { setErr(revertReason(e)) } finally { setBusy(false) }
-  }
-  return { busy, err, send }
-}
-
-function Actions({ deal, now, reload }: { deal: Deal; now: bigint; reload: () => void }) {
-  const w = useWallet()
-  const [post, setPost] = useState('')
-  const [proof, setProof] = useState<Proof>()
-  const tx = useTx(() => { setProof(undefined); reload() })
-  const isKol = !!w.address && w.address.toLowerCase() === deal.terms.kol.toLowerCase()
-  const need = (fn: () => void) => () => (w.wallet ? fn() : void w.connect())
-  const timeoutOpen = (deal.status === 'Funded' && now > deal.terms.postBy + POST_GRACE) || (deal.status === 'Live' && now > deal.holdEnds + CLAIM_GRACE)
-
-  let body: React.ReactNode
-  if (deal.status === 'Funded' && now <= deal.terms.postBy) {
-    body = isKol ? (
-      <div className="grid gap-4">
-        <div className="field grid gap-1.5">
-          <Label htmlFor="post">Your post link</Label>
-          <Input id="post" type="url" required pattern="https://(x|twitter)\.com/.+/status/\d+.*" placeholder="https://x.com/you/status/…" className="num" value={post} onChange={(ev) => { setPost(ev.target.value); setProof(undefined) }} />
-          <p className="err text-xs text-destructive">Error: paste a link like https://x.com/you/status/123.</p>
-        </div>
-        {!proof ? <ProofStep dealId={deal.id} kind="post" post={post} cta="Check post" onProof={setProof} />
-          : <><Notice tone="ok">Both X sources agree the post meets the terms. Proof signed for post {proof.postId}.</Notice>
-            <div><Button disabled={tx.busy} onClick={need(() => tx.send(() => submitPostTx(w.wallet!, deal.id, proof.postId!, proof.checkedAt, proof.signature)))}>{tx.busy ? 'Submitting…' : 'Submit post and start hold'}</Button></div></>}
-      </div>
-    ) : (
-      <p className="text-sm text-muted-foreground">Waiting for @{deal.terms.handle} to post. Accepted until {fmtDate(deal.terms.postBy)}. {isDemo() ? 'Switch to the creator in the banner to submit a post.' : !w.address && 'Connect the creator wallet to submit a post.'}</p>
-    )
-  } else if (deal.status === 'Funded') {
-    body = <p className="text-sm text-muted-foreground">The post deadline passed. The project can take the funds back {timeoutOpen ? 'now' : `after ${fmtDate(deal.terms.postBy + POST_GRACE)}`}.</p>
-  } else if (deal.status === 'Live' && now >= deal.holdEnds && !timeoutOpen) {
-    body = !proof || proof.verdict !== 'hold-ok' ? (
-      <div className="grid gap-3">
-        <p className="text-sm">The hold window ended {fmtSpan(Number(now - deal.holdEnds))} ago. Check the post once more and release the payout. Anyone can do this.</p>
-        <ProofStep dealId={deal.id} kind="hold" cta="Check post and get payout proof" onProof={setProof} />
-      </div>
-    ) : <div className="grid gap-3"><Notice tone="ok">The post is still up and still meets the terms. Payout proof signed.</Notice><div><Button size="lg" variant="brass" disabled={tx.busy} onClick={need(() => tx.send(() => claimTx(w.wallet!, deal.id, proof.checkedAt, proof.signature)))}>{tx.busy ? 'Releasing…' : `Release ${fmtAmount(deal.terms.token, deal.terms.amount)} to @${deal.terms.handle}`}</Button></div></div>
-  } else if (deal.status === 'Live' && !timeoutOpen) {
-    body = (
-      <div className="grid gap-3">
-        <p className="text-sm">The post must stay up for {fmtSpan(Number(deal.holdEnds - now))} more. If it is deleted or edited out of the terms, a check now refunds the project.</p>
-        {isDemo() && <div><Button variant="outline" onClick={() => { skipHold(deal.id); reload() }}>Skip hold window (demo)</Button></div>}
-        {!proof || proof.verdict !== 'fail' ? <div><ProofStep dealId={deal.id} kind="check" cta="Check post now" onProof={setProof} /></div>
-          : <Button variant="destructive" disabled={tx.busy} onClick={need(() => tx.send(() => refundOnFailTx(w.wallet!, deal.id, proof.checkedAt, proof.signature)))}>{tx.busy ? 'Refunding…' : 'Refund the project'}</Button>}
-      </div>
-    )
-  }
-  if (timeoutOpen) {
-    body = (
-      <div className="grid gap-3">
-        <p className="text-sm">{deal.status === 'Funded' ? 'No post was accepted in time.' : 'The payout was not claimed within 3 days of the hold ending.'} Anyone can return the funds to the project.</p>
-        <div><Button variant="outline" disabled={tx.busy} onClick={need(() => tx.send(() => refundTimeoutTx(w.wallet!, deal.id)))}>{tx.busy ? 'Refunding…' : 'Return funds to project'}</Button></div>
-      </div>
-    )
-  }
-  if (!body) return null
-  return (
-    <Section title={isKol ? 'Your next step' : 'Next step'}>
-      <div key={`${deal.status}-${proof?.verdict ?? ''}`} className="page-enter grid gap-3">
-        {body}
-        {tx.err && <Notice tone="bad">{tx.err}</Notice>}
-      </div>
-    </Section>
-  )
 }
 
 export default function DealPage({ id }: { id: number }) {
-  const [deal, setDeal] = useState<Deal>()
-  const [events, setEvents] = useState<DealEvent[]>([])
-  const [receipt, setReceipt] = useState<string | null>(null)
-  const [held, setHeld] = useState<bigint>()
-  const [now, setNow] = useState(0n)
-  const [err, setErr] = useState<string>()
-  const load = useCallback(async () => {
-    try {
-      const d = await readDeal(id)
-      if (d.status === 'None') { setErr(`There is no deal ${id} on this escrow.`); return }
-      const [ev, t, rc, bal] = await Promise.all([dealEvents(id), chainTime(), readReceipt(d.container), tokenBalance(d.terms.token, d.container)])
-      setDeal(d); setEvents(ev); setNow(t); setReceipt(rc); setHeld(bal)
-    } catch (e) { setErr(revertReason(e)) }
+  const w = useWallet()
+  const { data, error } = useData(async () => {
+    const d = await readDeal(id)
+    const [events, now, bps, held] = await Promise.all([dealEvents(id), chainTime(), platformBps(), tokenBalance(d.terms.token, d.container)])
+    return { d, events, now: Number(now), bps, held }
   }, [id])
-  useEffect(() => { void load() }, [load])
+  const [post, setPost] = useState('')
+  const [proof, setProof] = useState('')
+  const [check, setCheck] = useState<VerifierResult>()
+  const act = useAction()
 
-  if (err) return <Notice tone="bad">{err}</Notice>
-  if (!deal) return <p className="text-sm text-muted-foreground">Reading deal {id} from X Layer…</p>
-  const paid = events.find((e) => e.name === 'Paid'), refunded = events.find((e) => e.name === 'Refunded')
-  const t = tokenInfo(deal.terms.token)
+  if (error) return <div className="wrap"><p className="alert" role="alert" style={{ marginTop: 40 }}>{error}</p></div>
+  if (!data) return <Loading />
+  const { d, events, now, bps, held } = data
+  if (d.status === 'None') return <div className="wrap main-pad"><div className="empty" style={{ marginTop: 40 }}><h2>No deal {id}</h2><p><a href="#/deals">See all deals</a>.</p></div></div>
+  const t = d.terms
+  const s = slotState(d)
+  const isKol = addrEq(w.address, t.kol)
+  const isFunder = addrEq(w.address, d.funder)
+  const next = d.nextTranche
+  const due = d.status === 'Live' ? Number(t.at[next]) : 0
+  const tx = (label: string, f: () => Promise<unknown>) => act.run(label, async () => { try { await f(); setCheck(undefined) } catch (e) { throw new Error(revertReason(e)) } })
+  const need = () => { if (!w.wallet) throw new Error('Connect a wallet first.'); return w.wallet }
+
+  async function checkPost() {
+    await act.run('Checking', async () => { const r = await fetchProof(id, 'post', post.trim()); setCheck(r) })
+  }
+  async function recheck(kind: 'tranche' | 'check') {
+    await act.run(kind === 'tranche' ? 'Rechecking' : 'Checking', async () => {
+      const r = await fetchProof(id, kind)
+      setCheck(r)
+      try {
+        if (r.verdict === 'tranche-ok' && r.signature) await claimTrancheTx(need(), id, r.index ?? next, String(r.checkedAt), r.signature)
+        else if (r.verdict === 'fail' && r.signature) await refundOnFailTx(need(), id, String(r.checkedAt), r.signature)
+      } catch (e) { throw new Error(revertReason(e)) }
+    })
+  }
+  async function usePasted() {
+    await act.run('Submitting', async () => {
+      const p = parseProof(proof, id)
+      try {
+        if (p.verdict === 'post-ok') await submitPostTx(need(), id, p.postId!, p.checkedAt, p.signature)
+        else if (p.verdict === 'tranche-ok') await claimTrancheTx(need(), id, p.index ?? next, p.checkedAt, p.signature)
+        else await refundOnFailTx(need(), id, p.checkedAt, p.signature)
+      } catch (e) { throw new Error(revertReason(e)) }
+      setProof('')
+    })
+  }
+
+  let step: React.ReactNode
+  if (s === 'open') {
+    step = <>
+      <h2>Waiting for a creator</h2>
+      <p className="sub">This slot is open. Anyone with the claim link can take it with their wallet and X handle.</p>
+      <div className="linkbox"><code>{claimLink(d.campaignId)}</code><a className="btn k" href={`#/c/${d.campaignId}`}>Claim page</a></div>
+      {now > Number(t.postBy) + POST_GRACE && <div className="actions"><button type="button" className="btn ghost" disabled={!!act.busy} onClick={() => tx('Refunding', () => refundTimeoutTx(need(), id))}>Refund unclaimed slot</button></div>}
+    </>
+  } else if (s === 'claimed') {
+    const left = d.open ? Number(d.claimedAt) + SLOT_TTL - now : Number(t.postBy) - now
+    step = <>
+      <h2>{isKol ? 'Post, then submit the link' : `Waiting for @${t.handle} to post`}</h2>
+      <p className="sub">{left > 0 ? `Post due in ${fmtSpan(left)}.` : d.open ? 'The 72h claim window has passed. The slot can be reopened.' : 'The posting deadline has passed.'} The post must come from @{t.handle}.</p>
+      {isKol && left > 0 && (
+        <form className="stack" style={{ marginTop: 20, gap: 12 }} noValidate onSubmit={(e) => { e.preventDefault(); void checkPost() }}>
+          <Field label="Link to your post on X" id="post" hint="The verifier reads it from two public sources.">
+            <input id="post" name="post" className="inp mono" type="url" inputMode="url" autoComplete="off" spellCheck={false} placeholder={`https://x.com/${t.handle}/status/…`} value={post} onChange={(e) => setPost(e.target.value)} />
+          </Field>
+          <div className="actions" style={{ marginTop: 0 }}>
+            <button type="submit" className="btn k" disabled={!!act.busy || !post.trim()}>{act.busy === 'Checking' ? 'Checking…' : 'Check my post'}</button>
+            {check?.verdict === 'post-ok' && check.signature && (
+              <button type="button" className="btn y" style={{ borderColor: 'var(--ink)' }} disabled={!!act.busy} onClick={() => tx('Submitting', () => submitPostTx(need(), id, check.postId!, String(check.checkedAt), check.signature!))}>Submit verified post</button>
+            )}
+            {!isDemo() && <a className="btn ghost" href={verifierPage(id, 'post', post.trim())} target="_blank" rel="noreferrer">Open verifier</a>}
+          </div>
+        </form>
+      )}
+      {!isKol && isFunder && d.open && left > 0 && <div className="actions"><button type="button" className="btn ghost" disabled={!!act.busy} onClick={() => tx('Revoking', () => revokeClaimTx(need(), id))}>Revoke claim</button></div>}
+      {d.open && left <= 0 && <div className="actions"><button type="button" className="btn ghost" disabled={!!act.busy || !w.wallet} onClick={() => tx('Reopening', () => reopenLapsedTx(need(), id))}>Reopen slot</button></div>}
+      {!d.open && now > Number(t.postBy) + POST_GRACE && <div className="actions"><button type="button" className="btn ghost" disabled={!!act.busy} onClick={() => tx('Refunding', () => refundTimeoutTx(need(), id))}>Refund (no post)</button></div>}
+      {isDemo() && isFunder && <p className="hint" style={{ marginTop: 16 }}>Viewing as the project. Switch to Creator in the demo bar to act as the creator.</p>}
+    </>
+  } else if (s === 'live') {
+    const ready = now >= due
+    const late = now > due + CLAIM_GRACE
+    step = <>
+      <h2>{ready ? (t.at.length > 1 ? `Payout ${next + 1} is due` : 'Payout is due') : 'Post is live'}</h2>
+      <p className="sub">{ready
+        ? `A fresh check confirms the post is still up, then ${fmtAmount(t.token, trancheAmount(t, next) - (trancheAmount(t, next) * bps) / 10000n)} goes to @${t.handle}. Anyone can send it.${late ? '' : ` Unclaimed for 3 days after ${fmtDate(due)}, the rest returns to the project.`}`
+        : `${t.at.length > 1 ? `Payout ${next + 1}` : 'The payout'} is released after a check on or after ${fmtDate(due)} (in ${fmtSpan(due - now)}).`}</p>
+      <div className="actions">
+        {ready && !late && <button type="button" className="btn k lg" disabled={!!act.busy} onClick={() => void recheck('tranche')}>{act.busy === 'Rechecking' ? 'Rechecking…' : 'Recheck and release'}</button>}
+        {late && <button type="button" className="btn cor lg" disabled={!!act.busy} onClick={() => tx('Refunding', () => refundTimeoutTx(need(), id))}>Refund the unreleased amount</button>}
+        {!ready && <button type="button" className="btn ghost" disabled={!!act.busy} onClick={() => void recheck('check')}>{act.busy === 'Checking' ? 'Checking…' : 'Check the post now'}</button>}
+        {isDemo() && !ready && <button type="button" className="btn y" style={{ borderColor: 'var(--ink)' }} onClick={() => skipTo(due + 60)}>Demo: skip to {fmtDate(due)}</button>}
+        {isDemo() && <button type="button" className="btn ghost" disabled={!!act.busy} onClick={() => act.run('Failing', async () => { const r = await demoFailProof(id); setCheck(r); await refundOnFailTx(need(), id, String(r.checkedAt), r.signature!) })}>Demo: the post gets deleted</button>}
+      </div>
+    </>
+  } else {
+    step = <>
+      <h2>{d.status === 'Paid' ? `Paid to @${t.handle}` : 'Refunded to the project'}</h2>
+      <p className="sub">{d.status === 'Paid' ? `${fmtAmount(t.token, d.released)} released in ${t.at.length} payout${t.at.length > 1 ? 's' : ''}, less ${Number(bps) / 100}% each.` : `${fmtAmount(t.token, t.amount - d.released)} returned, no fee.${d.released > 0n ? ` ${fmtAmount(t.token, d.released)} paid earlier stays with the creator.` : ''}`}</p>
+      <div className="actions"><a className="btn k lg" href={`#/r/${id}`}>View receipt</a></div>
+    </>
+  }
+
   return (
-    <div className="grid gap-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm text-muted-foreground"><a href="#/" className="hover:underline">Deals</a> / #{deal.id}</p>
-          <h1 className="mt-1 text-[2rem] leading-tight font-semibold tracking-[-0.02em]">{fmtAmount(deal.terms.token, deal.terms.amount)} for @{deal.terms.handle}</h1>
+    <>
+      <section className="page-top">
+        <div className="wrap">
+          <p className="kicker"><a href="#/deals">Deals</a><span aria-hidden="true">/</span><a href={`#/campaign/${d.campaignId}`}>Campaign {d.campaignId}</a><span aria-hidden="true">/</span><span>Deal {id}</span></p>
+          <h1 className="md">{t.handle ? `@${t.handle}` : `Open slot`}</h1>
+          <div className="stats">
+            <div><strong>{fmtAmount(t.token, t.amount)}</strong>Deal amount</div>
+            <div><strong>{fmtAmount(t.token, held)}</strong>In its container</div>
+            <div><strong>{fmtAmount(t.token, d.released)}</strong>Released</div>
+            <div><strong><StatusChip d={d} /></strong>Status</div>
+          </div>
         </div>
-        <StatusTag status={deal.status} />
-      </div>
-
-      <div className="rounded-lg border border-border bg-card px-6 py-5"><Timeline deal={deal} now={now} paidAt={paid?.time} refundedAt={refunded?.time} /></div>
-
-      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_25rem]">
-        <div className="grid gap-6">
-          <Actions deal={deal} now={now} reload={load} />
-          {paid && <Notice tone="ok">Paid {formatUnits(paid.args.net as bigint, t.decimals)} {t.symbol} to @{deal.terms.handle}. Platform fee {formatUnits(paid.args.fee as bigint, t.decimals)} {t.symbol}.</Notice>}
-          {refunded && <Notice tone="info">Refunded {formatUnits(refunded.args.amount as bigint, t.decimals)} {t.symbol} to the project. {REFUND_REASON[Number(refunded.args.reason)]}.</Notice>}
-
-          <Section title="Where the money is" aside="read from chain">
-            <dl>
-              <Row k="Held now" mono>{held !== undefined ? `${formatUnits(held, t.decimals)} ${t.symbol}` : '…'}</Row>
-              <Row k="Container" mono>{deal.container}</Row>
-              <Row k="Circuit" mono>{circuitName(deal.circuitId)}</Row>
-              <Row k="Receipt page" mono>{gatewayUrl(deal.circuitId) ? <a className="underline underline-offset-2 hover:text-brass-ink" href={`${gatewayUrl(deal.circuitId)}/receipt.json`} target="_blank" rel="noreferrer">{gatewayUrl(deal.circuitId).replace('https://', '')}/receipt.json</a> : <span className="text-muted-foreground">Written into the deal container; shown below when settled. On DeWEB after mainnet launch.</span>}</Row>
-              <Row k="Project" mono>{deal.funder}</Row>
-              <Row k="Creator" mono>{deal.terms.kol}</Row>
-              {deal.postId > 0n && <Row k="Post" mono><a className="underline underline-offset-2 hover:text-brass-ink" href={`https://x.com/${deal.terms.handle}/status/${deal.postId}`} target="_blank" rel="noreferrer">x.com/{deal.terms.handle}/status/{String(deal.postId)}</a></Row>}
-            </dl>
-          </Section>
-
-          {receipt && (
-            <Section title="On-chain receipt" aside="/receipt.json in the deal container">
-              <pre className="num overflow-x-auto rounded-md bg-muted p-4 text-xs leading-relaxed">{JSON.stringify(JSON.parse(receipt), null, 2)}</pre>
-            </Section>
-          )}
-
-          <Section title="Activity">
-            <ol className="grid">
-              {events.map((e) => (
-                <li key={e.tx + e.name} className="grid grid-cols-[9rem_1fr_auto] gap-4 border-t border-border py-2.5 text-sm first:border-t-0">
-                  <span className="num text-xs text-muted-foreground">{e.time ? fmtDate(e.time) : ''}</span>
-                  <span>{{ DealCreated: 'Deal funded, container opened', PostAccepted: 'Post accepted, hold started', Paid: 'Payout released', Refunded: 'Refunded to project', ReceiptWritten: 'Receipt written to container' }[e.name] ?? e.name}</span>
-                  <span className="num text-xs text-muted-foreground">{short(e.tx)}</span>
-                </li>
-              ))}
-            </ol>
-          </Section>
+      </section>
+      <div className="wrap main-pad">
+        <div className="grid2 lift">
+          <div className="stack">
+            <div className="card" aria-live="polite">
+              {step}
+              {check && (check.verdict === 'none' || check.reasons?.length) ? (
+                <p className={`alert ${check.verdict === 'post-ok' || check.verdict === 'tranche-ok' ? 'ok' : ''}`} style={{ marginTop: 16 }}>
+                  {check.verdict === 'post-ok' ? 'Post verified. Submit it to start the deal.' : check.verdict === 'none' ? 'No proof issued: ' : ''}{check.reasons?.join('; ')}
+                </p>
+              ) : check?.verdict === 'post-ok' ? <p className="alert ok" style={{ marginTop: 16 }}>Post verified on both sources. Submit it to start the deal.</p> : null}
+              {act.error && <p className="alert" role="alert" style={{ marginTop: 16 }}>{act.error}</p>}
+              {!isDemo() && (s === 'claimed' || s === 'live') && (
+                <details style={{ marginTop: 20 }}>
+                  <summary>Paste a proof from the verifier tab</summary>
+                  <div className="stack" style={{ gap: 10, marginTop: 12 }}>
+                    <label htmlFor="proof" className="sr">Proof JSON</label>
+                    <textarea id="proof" name="proof" className="inp mono" autoComplete="off" spellCheck={false} value={proof} onChange={(e) => setProof(e.target.value)} placeholder='{"dealId": …}' />
+                    <button type="button" className="btn k" disabled={!proof.trim() || !!act.busy} onClick={() => void usePasted()}>Use proof</button>
+                  </div>
+                </details>
+              )}
+            </div>
+            <div className="card">
+              <h2>Activity</h2>
+              <ul className="feed">{[...events].reverse().map((e, i) => <li key={i}><span>{describe(e, d)}</span>{e.time ? <time>{fmtDateTime(e.time)}</time> : <span />}</li>)}</ul>
+            </div>
+          </div>
+          <div className="side">
+            <div className="card">
+              <h3>{t.at.length > 1 ? 'Payouts (in stages)' : 'Payout'}</h3>
+              <Schedule d={d} bps={bps} />
+            </div>
+            <div className="card ink">
+              <h3>The post must</h3>
+              <dl className="kv">
+                <div><dt>Come from</dt><dd>{t.handle ? '@' + t.handle : 'the claimed handle'}</dd></div>
+                {t.link && <div><dt>Include link</dt><dd>{t.link}</dd></div>}
+                {t.tag && <div><dt>Include</dt><dd>{t.tag}</dd></div>}
+                {t.text && <div><dt>Say</dt><dd>“{t.text}”</dd></div>}
+                <div><dt>Be verified by</dt><dd>{fmtDate(t.postBy)}</dd></div>
+              </dl>
+            </div>
+            <div className="card">
+              <h3>On X Layer</h3>
+              <dl className="kv">
+                <div><dt>Container</dt><dd>{short(d.container)}</dd></div>
+                <div><dt>Circuit</dt><dd>{circuitName(d.circuitId)}</dd></div>
+                <div><dt>Project</dt><dd>{short(d.funder)}</dd></div>
+                {t.handle && <div><dt>Creator wallet</dt><dd>{short(t.kol)}</dd></div>}
+              </dl>
+              {gatewayUrl(d.circuitId) && <p className="hint"><a href={gatewayUrl(d.circuitId) + '/receipt.json'} target="_blank" rel="noreferrer">Open receipt on TapeKit</a></p>}
+            </div>
+          </div>
         </div>
-        <aside className="lg:sticky lg:top-6"><TermsCard t={deal.terms} dealId={deal.id} /></aside>
       </div>
-      <p className="num text-xs text-muted-foreground">Escrow {cfg.escrow}</p>
-    </div>
+    </>
   )
 }

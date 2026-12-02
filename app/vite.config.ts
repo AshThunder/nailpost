@@ -1,7 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
 
 const localA = path.resolve(__dirname, 'src/generated/deploy.local.json')
@@ -13,7 +12,7 @@ const useDemo = process.env.VITE_DEMO === '1' || process.env.VITE_DEMO !== '0' |
 
 export default defineConfig({
   base: './',
-  plugins: [react(), tailwindcss()],
+  plugins: [react()],
   define: { 'import.meta.env.VITE_DEMO': JSON.stringify(useDemo ? '1' : '0') },
   resolve: {
     alias: {

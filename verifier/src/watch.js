@@ -1,4 +1,4 @@
-// Re-checks every live deal during its hold window. On a confirmed break (both sources agree) it signs a
+// Re-checks every live deal until its last payout. On a confirmed break (both sources agree) it signs a
 // Fail attestation and, with --submit, sends refundOnFail itself (fork only: uses an unlocked dev account).
 import { connect, loadSigner, readDeal } from './chain.js';
 import { attest } from './attest.js';

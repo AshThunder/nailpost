@@ -1,93 +1,94 @@
-import { Suspense, lazy } from 'react'
-import { Button } from '@/components/ui/button'
-import { cfg, isDemo, resetDemo } from '@/lib/chain'
+import { Suspense, lazy, useEffect } from 'react'
+import { isDemo, resetDemo } from '@/lib/chain'
 import { short } from '@/lib/time'
 import { WalletProvider, useHashRoute, useWallet } from '@/lib/wallet'
-import { cn } from '@/lib/utils'
+import { Check, Logo, Loading } from '@/components/bits'
 
-const Deals = lazy(() => import('@/pages/Deals'))
-const NewDeal = lazy(() => import('@/pages/NewDeal'))
+const Landing = lazy(() => import('@/pages/Landing'))
+const NewCampaign = lazy(() => import('@/pages/NewCampaign'))
+const CampaignPage = lazy(() => import('@/pages/CampaignPage'))
+const ClaimPage = lazy(() => import('@/pages/ClaimPage'))
 const DealPage = lazy(() => import('@/pages/DealPage'))
-const Creator = lazy(() => import('@/pages/Creator'))
+const ReceiptPage = lazy(() => import('@/pages/ReceiptPage'))
+const Deals = lazy(() => import('@/pages/Deals'))
+const Inbox = lazy(() => import('@/pages/Inbox'))
 
 function DemoBanner() {
   const w = useWallet()
+  const role = (r: 'project' | 'creator', label: string) => (
+    <button type="button" className="rb" aria-pressed={w.role === r} onClick={() => w.setRole?.(r)}><Check />{label}</button>
+  )
   return (
-    <div className="border-b border-brass/40 bg-brass-wash">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-6 py-2.5 text-sm text-brass-ink">
-        <p className="min-w-0 flex-1">
-          <strong className="font-semibold">Demo — no real funds.</strong> You can click through a full deal here. Nothing is sent to X Layer. Mainnet launch is pending.
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs">Viewing as</span>
-          <button type="button" onClick={() => w.setRole?.('project')}
-            className={`h-8 cursor-pointer rounded-md border px-2.5 ${w.role === 'project' ? 'border-foreground bg-primary text-primary-foreground' : 'border-input bg-card hover:bg-muted active:bg-secondary'}`}>Project</button>
-          <button type="button" onClick={() => w.setRole?.('creator')}
-            className={`h-8 cursor-pointer rounded-md border px-2.5 ${w.role === 'creator' ? 'border-foreground bg-primary text-primary-foreground' : 'border-input bg-card hover:bg-muted active:bg-secondary'}`}>Creator</button>
-          <button type="button" onClick={() => { resetDemo(); location.hash = '#/' }}
-            className="h-8 cursor-pointer rounded-md border border-input bg-card px-2.5 hover:bg-muted active:bg-secondary">Reset demo</button>
+    <div className="demo">
+      <div className="wrap">
+        <p><b>Demo: no real funds.</b> Click through a full campaign with simulated data. Nothing is sent to X Layer. Mainnet launch is pending.</p>
+        <div className="roles" role="group" aria-label="Demo controls">
+          <span>Viewing as</span>{role('project', 'Project')}{role('creator', 'Creator')}
+          <button type="button" className="rb" onClick={() => { resetDemo(); location.hash = '#/' }}>Reset demo</button>
         </div>
       </div>
     </div>
   )
 }
 
-const NAV = [['#/', 'Deals'], ['#/new', 'New deal'], ['#/creator', 'For creators']] as const
+const NAV = [['#/', 'Home'], ['#/new', 'New campaign'], ['#/deals', 'Deals'], ['#/creator', 'Creator inbox']] as const
 
 function Header({ route }: { route: string }) {
   const w = useWallet()
-  const active = (h: string) => (h === '#/' ? route === '/' || route.startsWith('/d/') : route.startsWith(h.slice(1)))
+  const active = (h: string) => h === '#/' ? route === '/' : route.startsWith(h.slice(1)) || (h === '#/deals' && /^\/(d|r|campaign)\//.test(route)) || (h === '#/creator' && route.startsWith('/c/'))
   return (
-    <header className="border-b border-border bg-card">
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-8 px-6">
-        <a href="#/" className="flex items-center gap-2.5 text-[1.05rem] font-semibold tracking-[-0.01em]">
-          <span aria-hidden className="size-3.5 rounded-full border-[3px] border-foreground bg-brass" />
-          Nailpost
-        </a>
-        <nav aria-label="Main" className="flex gap-1">
-          {NAV.map(([h, label]) => (
-            <a key={h} href={h} aria-current={active(h) ? 'page' : undefined}
-              className={cn('relative rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground active:bg-secondary',
-                active(h) && 'font-medium text-foreground after:absolute after:inset-x-3 after:-bottom-[13px] after:h-[2px] after:bg-foreground')}>
-              {label}
-            </a>
-          ))}
+    <header className="nav">
+      <div className="wrap">
+        <a className="logo" translate="no" href="#/"><Logo />Nailpost</a>
+        <nav className="links" aria-label="Main">
+          {NAV.map(([h, label]) => <a key={h} href={h} aria-current={active(h) ? 'page' : undefined}>{label}</a>)}
         </nav>
-        <div className="ml-auto flex items-center gap-4">
-          <span className="hidden text-sm text-muted-foreground sm:inline">{cfg.network}</span>
-          {isDemo()
-            ? <span className="num flex h-9 items-center gap-2 rounded-md border border-input px-3 text-[0.82rem]"><span className="size-2 rounded-full bg-brass" aria-hidden />{w.role === 'creator' ? 'Creator' : 'Project'} {w.address ? short(w.address) : ''}</span>
-            : w.address
-            ? <span className="num flex h-9 items-center gap-2 rounded-md border border-input px-3 text-[0.82rem]"><span className="size-2 rounded-full bg-ok" aria-hidden />{short(w.address)}</span>
-            : <Button onClick={w.connect} disabled={w.busy}>{w.busy ? 'Connecting…' : 'Connect wallet'}</Button>}
+        <div className="right">
+          {w.address
+            ? <span className="who">{isDemo() ? (w.role === 'creator' ? 'Creator ' : 'Project ') : ''}{short(w.address)}</span>
+            : <button type="button" className="btn y sm" onClick={w.connect} disabled={w.busy}>{w.busy ? 'Connecting…' : 'Connect wallet'}</button>}
+          {route !== '/new' && <a className="btn y" href="#/new">Start a campaign</a>}
         </div>
       </div>
-      {w.error && <p role="alert" className="mx-auto max-w-6xl px-6 pb-3 text-sm text-destructive">{w.error}</p>}
+      {w.error && <div className="wrap"><p role="alert" className="alert" style={{ marginBottom: 12 }}>{w.error}</p></div>}
     </header>
   )
 }
 
 function Routes({ route }: { route: string }) {
-  const m = route.match(/^\/d\/(\d+)/)
-  const page = m ? <DealPage id={Number(m[1])} /> : route.startsWith('/new') ? <NewDeal /> : route.startsWith('/creator') ? <Creator /> : <Deals />
+  let m: RegExpMatchArray | null
+  const page =
+    (m = route.match(/^\/d\/(\d+)/)) ? <DealPage id={Number(m[1])} /> :
+    (m = route.match(/^\/r\/(\d+)/)) ? <ReceiptPage id={Number(m[1])} /> :
+    (m = route.match(/^\/campaign\/(\d+)/)) ? <CampaignPage id={Number(m[1])} /> :
+    (m = route.match(/^\/c\/(\d+)/)) ? <ClaimPage id={Number(m[1])} /> :
+    route.startsWith('/new') ? <NewCampaign /> :
+    route.startsWith('/deals') ? <Deals /> :
+    route.startsWith('/creator') ? <Inbox /> : <Landing />
   return (
-    <main key={m ? 'deal' + m[1] : route} className="page-enter mx-auto max-w-6xl px-6 py-10">
-      <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>{page}</Suspense>
+    <main id="main" tabIndex={-1} key={route} className="page-enter">
+      <Suspense fallback={<Loading />}>{page}</Suspense>
     </main>
   )
 }
 
 export default function App() {
   const route = useHashRoute()
+  useEffect(() => { document.title = route === '/' ? 'Nailpost: pay creators for posts that stay up' : `Nailpost` }, [route])
   return (
     <WalletProvider>
-      <Header route={route} />
+      <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>Skip to content</a>
       {isDemo() && <DemoBanner />}
+      <Header route={route} />
       <Routes route={route} />
-      <footer className="mx-auto max-w-6xl border-t border-border px-6 py-6 text-xs text-muted-foreground">
-        {isDemo()
-          ? 'This is a walkthrough with simulated data. No transaction is sent and no funds move. Mainnet launch is pending.'
-          : "Funds sit in each deal's own TapeOut container on X Layer. This page reads the chain directly; nothing is stored on a server."}
+      <footer className="f">
+        <div className="wrap">
+          <div className="row">
+            <p>{isDemo() ? 'This is a demo with simulated data. No transaction is sent and no funds move. Mainnet launch is pending.' : "Funds sit in each deal's own TapeOut container on X Layer. This page reads the chain directly."}</p>
+            <p className="mono">nailpost.vercel.app</p>
+          </div>
+          <div className="giant" aria-hidden="true" data-t="Nailpost"></div>
+        </div>
       </footer>
     </WalletProvider>
   )
