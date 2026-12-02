@@ -23,12 +23,15 @@ export default function CampaignPage({ id }: { id: number }) {
     <>
       <section className="page-top field-bg">
         <div className="wrap">
+          <div className="field-copy">
           <p className="kicker"><a href="#/deals">Deals</a><span aria-hidden="true">/</span><span>Campaign {id}</span></p>
           <h1 className="md">{campaignTitle(c)}</h1>
           <div className="stats">
             <div><strong>{fmtAmount(c.token, c.total)}</strong>Locked in {c.deals.length} containers</div>
             <div><strong>{c.deals.length - (counts.open || 0)} / {c.deals.length}</strong>Slots taken</div>
             <div><strong>{fmtAmount(c.token, released)}</strong>Released</div>
+          </div>
+        
           </div>
         </div>
       </section>

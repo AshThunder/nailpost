@@ -24,14 +24,24 @@ p{margin:0}
 .on-light :focus-visible,.light :focus-visible{outline-color:var(--blue)}
 .wrap{max-width:1344px;margin:0 auto;padding:0 40px}
 
-/* Pre-blurred photo (assets/hero.webp, ~9 KB) under a flat cobalt tint. No CSS blur, no gradient. */
+/* Photo (assets/hero.webp) under a flat 58% cobalt tint. A second flat tint sits only behind type. No gradient, no CSS blur. */
 .field-bg{position:relative;background:var(--blue);overflow:hidden}
 .field-bg::before,.field-bg::after{content:"";position:absolute;inset:0;pointer-events:none}
-.field-bg::before{background:url("./assets/hero.webp") 80% 40%/cover no-repeat}
-.field-bg::after{background:var(--blue);opacity:.84}
+.field-bg::before{background:url("./assets/hero.webp") 55% 40%/cover no-repeat}
+.field-bg::after{background:var(--blue);opacity:.58}
 .field-bg > *{position:relative;z-index:1}
+/* Flat darker cobalt behind the text column only, so the photo stays visible to the right. */
+.field-copy{position:relative;z-index:1;isolation:isolate;max-width:38rem;width:fit-content}
+.page-top .field-copy{max-width:100%}
+.field-copy::before{content:"";position:absolute;inset:-16px -28px;background:var(--blue);opacity:.70;pointer-events:none;z-index:0}
+.field-copy>*{position:relative;z-index:1}
+.nav .wrap{position:relative}
+.nav .wrap::before{content:"";position:absolute;inset:0 -40px;background:var(--blue);opacity:.55;pointer-events:none}
+.nav .wrap > *{position:relative;z-index:1}
 @media (min-width:901px){.field-bg::before{background-attachment:fixed}}
-@media (prefers-reduced-transparency:reduce){.field-bg::before,.field-bg::after{content:none}}
+@media (prefers-reduced-transparency:reduce){
+  .field-bg::before,.field-bg::after,.field-copy::before,.nav .wrap::before{content:none}
+}
 
 
 .demo{background:var(--yellow);color:var(--ink);font-size:14px;line-height:20px}
@@ -300,7 +310,7 @@ h1{overflow-wrap:break-word}
 
 @media (max-width:900px){
   .hero h1,.hero h1.lg{font-size:56px;line-height:1}
-  .hero .wrap{padding-top:56px;padding-bottom:72px}
+   .hero .wrap{padding-top:48px;padding-bottom:180px}
   .page-top{padding:40px 0 48px}
   .page-top h1,.page-top h1.md{font-size:44px}
   .grid2,.grid3,.how{grid-template-columns:1fr}
@@ -315,7 +325,9 @@ h1{overflow-wrap:break-word}
   .nav .wrap{flex-wrap:wrap;height:auto;padding-top:10px;padding-bottom:10px;row-gap:6px}
   .nav .links{display:flex;order:3;width:100%;overflow-x:auto;margin:0 -6px;gap:4px}
   .nav .links a{padding:0 10px;white-space:nowrap;min-height:44px}
-  .field-bg::before{background-attachment:scroll;background-position:70% 40%}
+  .field-bg::before{background-attachment:scroll;background-position:60% 78%}
+  .field-copy::before{inset:-12px -16px}
+  .field-copy{max-width:100%}
 }
 @media (max-width:600px){
   .table th:nth-child(2),.table td:nth-child(2),.table th:nth-child(6),.table td:nth-child(6){display:none}

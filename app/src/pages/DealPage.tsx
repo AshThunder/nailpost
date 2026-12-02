@@ -132,12 +132,15 @@ export default function DealPage({ id }: { id: number }) {
     <>
       <section className="page-top field-bg">
         <div className="wrap">
+          <div className="field-copy">
           <p className="kicker"><a href="#/deals">Deals</a><span aria-hidden="true">/</span><a href={`#/campaign/${d.campaignId}`}>Campaign {d.campaignId}</a><span aria-hidden="true">/</span><span>Deal {id}</span></p>
           <h1 className="md">{t.handle ? `@${t.handle}` : `Open slot`}</h1>
           <div className="stats">
             <div><strong>{fmtAmount(t.token, t.amount)}</strong>Deal amount</div>
             <div><strong>{fmtAmount(t.token, d.released)}</strong>Released</div>
             <div><strong><StatusChip d={d} /></strong>Status</div>
+          </div>
+        
           </div>
         </div>
       </section>

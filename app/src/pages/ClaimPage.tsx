@@ -36,12 +36,15 @@ export default function ClaimPage({ id }: { id: number }) {
     <>
       <section className="page-top field-bg">
         <div className="wrap">
+          <div className="field-copy">
           <p className="kicker"><span>Claim link</span><span aria-hidden="true">/</span><span>Campaign {id}</span></p>
           <h1 className="md">{campaignTitle(c)}</h1>
           <p>Get paid {fmtAmount(t.token, per - (per * bps) / 10000n)} for one verified post. The fee is already locked on X Layer.</p>
           <div className="stats">
             <div><strong>{open.length} of {c.deals.length}</strong>Slots open</div>
             <div><strong>{fmtDate(t.postBy)}</strong>Post by</div>
+          </div>
+        
           </div>
         </div>
       </section>

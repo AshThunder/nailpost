@@ -3,11 +3,13 @@ export default function Landing() {
     <>
       <section className="hero field-bg">
         <div className="wrap">
-          <h1 className="lg">Pay creators for posts that stay up.</h1>
-          <p className="lede">Each post&rsquo;s fee is locked on X Layer and released only when the post is verified. If it never goes up, or comes down, the money goes back.</p>
-          <div className="cta">
-            <a className="btn y lg" href="#/new">Start a campaign</a>
-            <a className="btn o lg" href="#/c/2">Open a claim link</a>
+          <div className="field-copy">
+            <h1 className="lg">Pay creators for posts that stay up.</h1>
+            <p className="lede">Each post&rsquo;s fee is locked on X Layer and released only when the post is verified. If it never goes up, or comes down, the money goes back.</p>
+            <div className="cta">
+              <a className="btn y lg" href="#/new">Start a campaign</a>
+              <a className="btn o lg" href="#/c/2">Open a claim link</a>
+            </div>
           </div>
         </div>
       </section>

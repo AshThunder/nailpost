@@ -120,8 +120,11 @@ export default function NewCampaign() {
     <>
       <section className="page-top field-bg">
         <div className="wrap">
+          <div className="field-copy">
           <h1>Describe the campaign.</h1>
           <p>One sentence is enough. Nothing is funded until you confirm.</p>
+        
+          </div>
         </div>
       </section>
       <div className="wrap main-pad">

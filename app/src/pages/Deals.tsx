@@ -13,8 +13,11 @@ export default function Deals() {
     <>
       <section className="page-top field-bg">
         <div className="wrap">
+          <div className="field-copy">
           <h1 className="md">Deals</h1>
           <p>Every campaign and every creator slot. Each row is one deal with its own container on X Layer.</p>
+        
+          </div>
         </div>
       </section>
       <div className="wrap main-pad">
