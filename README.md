@@ -40,3 +40,7 @@ node scripts/e2e.mjs                 # real public post, create -> attest -> hol
 ```
 
 The verifier key is generated into `.fork/verifier.key` (mode 600) and is never printed. `.fork/` is git-ignored.
+
+The web app's JavaScript is about 270 KB after a shrink pass (it was 736 KB). That cut is for DeWEB hosting.
+
+Launch prep, not yet permission to go live: `docs/LAUNCH.md`, `docs/DEMO_SCRIPT.md`, `docs/SUBMISSION.md`. The verifier's Docker / Fly / Render files are in `verifier/`; do not deploy them until Chris approves.

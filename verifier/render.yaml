@@ -1,0 +1,20 @@
+# Render blueprint for the Nailpost verifier. Do not apply until Chris approves spend and a live escrow exists.
+# Set VERIFIER_KEY (or mount VERIFIER_KEY_FILE) and ESCROW as secret environment values in the dashboard.
+# Do not put a real key in this file.
+services:
+  - type: web
+    name: nailpost-verifier
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    envVars:
+      - key: PORT
+        value: "8787"
+      - key: RPC_URL
+        value: https://rpc.xlayer.tech
+      - key: ESCROW
+        sync: false
+      - key: VERIFIER_KEY
+        sync: false

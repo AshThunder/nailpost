@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
-import { Contract, formatEther, parseUnits } from 'ethers'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Choice } from '@/components/ui/choice'
 import { Notice, Section } from '@/components/bits'
 import { TermsCard } from '@/components/TermsCard'
-import { ERC20, cfg, escrow, iface, revertReason, type Terms } from '@/lib/chain'
+import { approveToken, cfg, createDealTx, createdDealId, formatEther, parseUnits, platformBps, revertReason, setupFee, tokenAllowance, type Terms } from '@/lib/chain'
 import { useWallet } from '@/lib/wallet'
 
 const HOLDS = [['86400', '24 hours'], ['259200', '3 days'], ['604800', '7 days']] as const
@@ -35,7 +33,7 @@ export default function NewDeal() {
   const [steps, setSteps] = useState<Step[]>([])
   const [err, setErr] = useState<string>()
 
-  useEffect(() => { const e = escrow(); Promise.all([e.setupFee(), e.platformBps()]).then(([setup, bps]) => setFees({ setup, bps })).catch(() => {}) }, [])
+  useEffect(() => { Promise.all([setupFee(), platformBps()]).then(([setup, bps]) => setFees({ setup, bps })).catch(() => {}) }, [])
 
   const tokenAddr = (cfg.tokens as Record<string, string>)[f.token]
   const terms: Terms = useMemo(() => ({
@@ -47,19 +45,17 @@ export default function NewDeal() {
   async function submit(e: FormEvent) {
     e.preventDefault()
     setErr(undefined)
-    if (!w.signer) { await w.connect(); return }
+    if (!w.wallet) { await w.connect(); return }
     if (terms.postBy <= terms.notBefore) { setErr('The post deadline must be after the earliest post time.'); return }
     const s: Step[] = [{ label: `Allow escrow to take ${f.amount} ${f.token}`, state: 'run' }, { label: 'Create deal, tape out its circuit and open its container', state: 'wait' }]
     setSteps([...s])
     try {
-      const token = new Contract(tokenAddr, ERC20, w.signer)
-      if ((await token.allowance(w.address, cfg.escrow)) < terms.amount) await (await token.approve(cfg.escrow, terms.amount)).wait()
+      if ((await tokenAllowance(tokenAddr, w.address!, cfg.escrow)) < terms.amount) await approveToken(w.wallet, tokenAddr, terms.amount)
       s[0].state = 'done'; s[1].state = 'run'; setSteps([...s])
-      const fee: bigint = await escrow().setupFee()
-      const rc = await (await escrow(w.signer as any).createDeal(terms, { value: fee })).wait()
-      const ev = rc.logs.map((l: any) => { try { return iface.parseLog(l) } catch { return null } }).find((p: any) => p?.name === 'DealCreated')
+      const fee = await setupFee()
+      const rc = await createDealTx(w.wallet, terms, fee)
       s[1].state = 'done'; setSteps([...s])
-      location.hash = `#/d/${ev.args.dealId}`
+      location.hash = `#/d/${createdDealId(rc)}`
     } catch (x) {
       const i = s.findIndex((st) => st.state === 'run'); if (i >= 0) s[i].state = 'fail'
       setSteps([...s]); setErr(revertReason(x))
@@ -90,9 +86,8 @@ export default function NewDeal() {
             <div className="grid gap-5 sm:grid-cols-[auto_1fr]">
               <div className="grid gap-1.5">
                 <span id="token-label" className="text-sm font-medium">Token</span>
-                <ToggleGroup type="single" variant="outline" spacing={0} value={f.token} onValueChange={(v) => v && setF({ ...f, token: v })} aria-labelledby="token-label">
-                  {Object.keys(cfg.tokens).map((t) => <ToggleGroupItem key={t} value={t}>{t}</ToggleGroupItem>)}
-                </ToggleGroup>
+                <Choice label="Token" value={f.token} onChange={(v) => setF({ ...f, token: v })}
+                  options={Object.keys(cfg.tokens).map((t) => ({ value: t, label: t }))} />
               </div>
               <Field id="amount" label="Amount" error="Enter at least 1.">
                 <Input id="amount" required type="number" inputMode="decimal" min="1" step="0.01" placeholder="500" className="num" value={f.amount} onChange={set('amount')} />
@@ -108,9 +103,8 @@ export default function NewDeal() {
               </div>
               <div className="grid gap-1.5">
                 <span id="hold-label" className="text-sm font-medium">Must stay up for</span>
-                <ToggleGroup type="single" variant="outline" spacing={0} value={f.hold} onValueChange={(v) => v && setF({ ...f, hold: v })} aria-labelledby="hold-label">
-                  {HOLDS.map(([v, l]) => <ToggleGroupItem key={v} value={v}>{l}</ToggleGroupItem>)}
-                </ToggleGroup>
+                <Choice label="Must stay up for" value={f.hold} onChange={(v) => setF({ ...f, hold: v })}
+                  options={HOLDS.map(([v, l]) => ({ value: v, label: l }))} />
               </div>
               <div className="grid gap-5 sm:grid-cols-2">
                 <Field id="link" label="Link it must include" hint="Optional. Part of the URL is enough."><Input id="link" placeholder="web3.okx.com/xlayer" className="num" value={f.link} onChange={set('link')} aria-describedby="link-hint" /></Field>
@@ -126,19 +120,17 @@ export default function NewDeal() {
             <Button type="submit" size="lg" disabled={busy}>{!w.address ? 'Connect wallet to fund' : busy ? 'Waiting for wallet…' : 'Lock funds and create deal'}</Button>
             <p className="text-sm text-muted-foreground">Two wallet prompts: token approval, then the deal.</p>
           </div>
-          <AnimatePresence>
-            {steps.length > 0 && (
-              <motion.ol initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="grid gap-2 text-sm">
-                {steps.map((s) => (
-                  <li key={s.label} className="flex items-center gap-3">
-                    <span className={`num w-12 text-xs ${s.state === 'done' ? 'text-ok' : s.state === 'fail' ? 'text-destructive' : s.state === 'run' ? 'text-brass-ink' : 'text-muted-foreground'}`}>
-                      {{ wait: 'next', run: 'now', done: 'done', fail: 'failed' }[s.state]}
-                    </span>{s.label}
-                  </li>
-                ))}
-              </motion.ol>
-            )}
-          </AnimatePresence>
+          {steps.length > 0 && (
+            <ol className="page-enter grid gap-2 text-sm">
+              {steps.map((s) => (
+                <li key={s.label} className="flex items-center gap-3">
+                  <span className={`num w-12 text-xs ${s.state === 'done' ? 'text-ok' : s.state === 'fail' ? 'text-destructive' : s.state === 'run' ? 'text-brass-ink' : 'text-muted-foreground'}`}>
+                    {{ wait: 'next', run: 'now', done: 'done', fail: 'failed' }[s.state]}
+                  </span>{s.label}
+                </li>
+              ))}
+            </ol>
+          )}
           {err && <Notice tone="bad">{err}</Notice>}
         </form>
 

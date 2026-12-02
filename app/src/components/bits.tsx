@@ -1,4 +1,3 @@
-import { motion } from 'motion/react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import type { Status } from '@/lib/chain'
@@ -15,12 +14,10 @@ export function Nail({ status, className }: { status: Status | 'Pending'; classN
 const LABEL: Record<Status, string> = { None: 'Unknown', Funded: 'Waiting for post', Live: 'Holding', Paid: 'Paid', Refunded: 'Refunded' }
 export function StatusTag({ status }: { status: Status }) {
   return (
-    <motion.span layout="position" className="inline-flex items-center gap-2 text-sm font-medium">
+    <span className="inline-flex items-center gap-2 text-sm font-medium">
       <Nail status={status} />
-      <motion.span key={status} initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }}>
-        {LABEL[status]}
-      </motion.span>
-    </motion.span>
+      <span key={status}>{LABEL[status]}</span>
+    </span>
   )
 }
 
@@ -48,9 +45,8 @@ export function Section({ title, aside, children, className }: { title: string; 
 export function Notice({ tone = 'info', children }: { tone?: 'info' | 'bad' | 'ok'; children: ReactNode }) {
   const t = { info: 'border-brass/60 bg-brass-wash text-brass-ink', bad: 'border-destructive/40 bg-bad-wash text-destructive', ok: 'border-ok/40 bg-ok-wash text-ok' }[tone]
   return (
-    <motion.div role={tone === 'bad' ? 'alert' : 'status'} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.16 }}
-      className={cn('rounded-md border px-3.5 py-2.5 text-sm', t)}>
+    <div role={tone === 'bad' ? 'alert' : 'status'} className={cn('page-enter rounded-md border px-3.5 py-2.5 text-sm', t)}>
       {children}
-    </motion.div>
+    </div>
   )
 }

@@ -1,13 +1,14 @@
-import { AnimatePresence, MotionConfig, motion } from 'motion/react'
+import { Suspense, lazy } from 'react'
 import { Button } from '@/components/ui/button'
 import { cfg } from '@/lib/chain'
 import { short } from '@/lib/time'
 import { WalletProvider, useHashRoute, useWallet } from '@/lib/wallet'
 import { cn } from '@/lib/utils'
-import Deals from '@/pages/Deals'
-import NewDeal from '@/pages/NewDeal'
-import DealPage from '@/pages/DealPage'
-import Creator from '@/pages/Creator'
+
+const Deals = lazy(() => import('@/pages/Deals'))
+const NewDeal = lazy(() => import('@/pages/NewDeal'))
+const DealPage = lazy(() => import('@/pages/DealPage'))
+const Creator = lazy(() => import('@/pages/Creator'))
 
 const NAV = [['#/', 'Deals'], ['#/new', 'New deal'], ['#/creator', 'For creators']] as const
 
@@ -25,9 +26,8 @@ function Header({ route }: { route: string }) {
           {NAV.map(([h, label]) => (
             <a key={h} href={h} aria-current={active(h) ? 'page' : undefined}
               className={cn('relative rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground active:bg-secondary',
-                active(h) && 'font-medium text-foreground')}>
+                active(h) && 'font-medium text-foreground after:absolute after:inset-x-3 after:-bottom-[13px] after:h-[2px] after:bg-foreground')}>
               {label}
-              {active(h) && <motion.span layoutId="nav-mark" className="absolute inset-x-3 -bottom-[13px] h-[2px] bg-foreground" transition={{ duration: 0.2 }} />}
             </a>
           ))}
         </nav>
@@ -47,26 +47,21 @@ function Routes({ route }: { route: string }) {
   const m = route.match(/^\/d\/(\d+)/)
   const page = m ? <DealPage id={Number(m[1])} /> : route.startsWith('/new') ? <NewDeal /> : route.startsWith('/creator') ? <Creator /> : <Deals />
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.main key={m ? 'deal' + m[1] : route} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}
-        className="mx-auto max-w-6xl px-6 py-10">
-        {page}
-      </motion.main>
-    </AnimatePresence>
+    <main key={m ? 'deal' + m[1] : route} className="page-enter mx-auto max-w-6xl px-6 py-10">
+      <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>{page}</Suspense>
+    </main>
   )
 }
 
 export default function App() {
   const route = useHashRoute()
   return (
-    <MotionConfig reducedMotion="user">
-      <WalletProvider>
-        <Header route={route} />
-        <Routes route={route} />
-        <footer className="mx-auto max-w-6xl border-t border-border px-6 py-6 text-xs text-muted-foreground">
-          Funds sit in each deal's own TapeOut container on X Layer. This page reads the chain directly; nothing is stored on a server.
-        </footer>
-      </WalletProvider>
-    </MotionConfig>
+    <WalletProvider>
+      <Header route={route} />
+      <Routes route={route} />
+      <footer className="mx-auto max-w-6xl border-t border-border px-6 py-6 text-xs text-muted-foreground">
+        Funds sit in each deal's own TapeOut container on X Layer. This page reads the chain directly; nothing is stored on a server.
+      </footer>
+    </WalletProvider>
   )
 }

@@ -1,17 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import type { Signer } from 'ethers'
-import { connectWallet, injected, revertReason } from './chain'
+import { connectWallet, injected, revertReason, type Wallet } from './chain'
 
-type W = { address?: string; signer?: Signer; connect: () => Promise<void>; error?: string; busy: boolean }
+type W = { address?: string; wallet?: Wallet; connect: () => Promise<void>; error?: string; busy: boolean }
 const Ctx = createContext<W>({ connect: async () => {}, busy: false })
 export const useWallet = () => useContext(Ctx)
 
 export function WalletProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<{ address?: string; signer?: Signer; error?: string }>({})
+  const [state, setState] = useState<{ address?: string; wallet?: Wallet; error?: string }>({})
   const [busy, setBusy] = useState(false)
   const connect = useCallback(async () => {
     setBusy(true)
-    try { const r = await connectWallet(); setState({ address: r.address, signer: r.signer }) }
+    try { const w = await connectWallet(); setState({ address: w.address, wallet: w }) }
     catch (e) { setState({ error: revertReason(e) }) }
     finally { setBusy(false) }
   }, [])

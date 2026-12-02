@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
-import { Contract, formatUnits } from 'ethers'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -9,8 +7,9 @@ import { Notice, Row, Section, StatusTag } from '@/components/bits'
 import { TermsCard } from '@/components/TermsCard'
 import { Timeline } from '@/components/Timeline'
 import {
-  ERC20, REFUND_REASON, cfg, chainTime, circuitName, dealEvents, escrow, fetchProof, fmtAmount, gatewayUrl, parseProof,
-  readDeal, readReceipt, reader, revertReason, tokenInfo, verifierPage, type Deal, type DealEvent, type Proof,
+  REFUND_REASON, cfg, chainTime, circuitName, claimTx, dealEvents, fetchProof, fmtAmount, formatUnits, gatewayUrl, parseProof,
+  readDeal, readReceipt, refundOnFailTx, refundTimeoutTx, revertReason, submitPostTx, tokenBalance, tokenInfo, verifierPage,
+  type Deal, type DealEvent, type Proof,
 } from '@/lib/chain'
 import { fmtDate, fmtSpan, short } from '@/lib/time'
 import { useWallet } from '@/lib/wallet'
@@ -37,16 +36,14 @@ function ProofStep({ dealId, kind, post, cta, onProof }: { dealId: number; kind:
         <Button onClick={run} disabled={state === 'busy' || (kind === 'post' && !post)}>{state === 'busy' ? 'Checking X…' : cta}</Button>
         {state === 'manual' && <Button variant="outline" asChild><a href={verifierPage(dealId, kind, post)} target="_blank" rel="noreferrer">Open verifier</a></Button>}
       </div>
-      <AnimatePresence>
         {state === 'manual' && (
-          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="field grid gap-1.5 overflow-hidden">
+          <div className="field page-enter grid gap-1.5">
             <Label htmlFor={`proof-${kind}`}>Paste the proof from the verifier page</Label>
             <p className="text-xs text-muted-foreground">This page can't reach the verifier directly. Open it, copy the proof, paste it here.</p>
             <Textarea id={`proof-${kind}`} className="num min-h-24 text-xs" value={paste} onChange={(e) => setPaste(e.target.value)} placeholder='{"dealId":…,"signature":"0x…"}' />
             <div><Button variant="outline" onClick={() => { try { onProof(parseProof(paste, dealId)); setNote({ tone: 'ok', text: 'Proof loaded.' }) } catch (e: any) { setNote({ tone: 'bad', text: e.message }) } }}>Use this proof</Button></div>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
       {note && <Notice tone={note.tone}>{note.text}</Notice>}
     </div>
   )
@@ -57,7 +54,7 @@ function useTx(after: () => void) {
   const [err, setErr] = useState<string>()
   const send = async (fn: () => Promise<any>) => {
     setBusy(true); setErr(undefined)
-    try { await (await fn()).wait(); after() } catch (e) { setErr(revertReason(e)) } finally { setBusy(false) }
+    try { await fn(); after() } catch (e) { setErr(revertReason(e)) } finally { setBusy(false) }
   }
   return { busy, err, send }
 }
@@ -68,8 +65,7 @@ function Actions({ deal, now, reload }: { deal: Deal; now: bigint; reload: () =>
   const [proof, setProof] = useState<Proof>()
   const tx = useTx(() => { setProof(undefined); reload() })
   const isKol = !!w.address && w.address.toLowerCase() === deal.terms.kol.toLowerCase()
-  const e = () => escrow(w.signer as any)
-  const need = (fn: () => void) => () => (w.signer ? fn() : void w.connect())
+  const need = (fn: () => void) => () => (w.wallet ? fn() : void w.connect())
   const timeoutOpen = (deal.status === 'Funded' && now > deal.terms.postBy + POST_GRACE) || (deal.status === 'Live' && now > deal.holdEnds + CLAIM_GRACE)
 
   let body: React.ReactNode
@@ -83,7 +79,7 @@ function Actions({ deal, now, reload }: { deal: Deal; now: bigint; reload: () =>
         </div>
         {!proof ? <ProofStep dealId={deal.id} kind="post" post={post} cta="Check post" onProof={setProof} />
           : <><Notice tone="ok">Both X sources agree the post meets the terms. Proof signed for post {proof.postId}.</Notice>
-            <div><Button disabled={tx.busy} onClick={need(() => tx.send(() => e().submitPost(deal.id, proof.postId, proof.checkedAt, proof.signature)))}>{tx.busy ? 'Submitting…' : 'Submit post and start hold'}</Button></div></>}
+            <div><Button disabled={tx.busy} onClick={need(() => tx.send(() => submitPostTx(w.wallet!, deal.id, proof.postId!, proof.checkedAt, proof.signature)))}>{tx.busy ? 'Submitting…' : 'Submit post and start hold'}</Button></div></>}
       </div>
     ) : (
       <p className="text-sm text-muted-foreground">Waiting for @{deal.terms.handle} to post. Accepted until {fmtDate(deal.terms.postBy)}. {!w.address && 'Connect the creator wallet to submit a post.'}</p>
@@ -96,13 +92,13 @@ function Actions({ deal, now, reload }: { deal: Deal; now: bigint; reload: () =>
         <p className="text-sm">The hold window ended {fmtSpan(Number(now - deal.holdEnds))} ago. Check the post once more and release the payout. Anyone can do this.</p>
         <ProofStep dealId={deal.id} kind="hold" cta="Check post and get payout proof" onProof={setProof} />
       </div>
-    ) : <div className="grid gap-3"><Notice tone="ok">The post is still up and still meets the terms. Payout proof signed.</Notice><div><Button size="lg" variant="brass" disabled={tx.busy} onClick={need(() => tx.send(() => e().claim(deal.id, proof.checkedAt, proof.signature)))}>{tx.busy ? 'Releasing…' : `Release ${fmtAmount(deal.terms.token, deal.terms.amount)} to @${deal.terms.handle}`}</Button></div></div>
+    ) : <div className="grid gap-3"><Notice tone="ok">The post is still up and still meets the terms. Payout proof signed.</Notice><div><Button size="lg" variant="brass" disabled={tx.busy} onClick={need(() => tx.send(() => claimTx(w.wallet!, deal.id, proof.checkedAt, proof.signature)))}>{tx.busy ? 'Releasing…' : `Release ${fmtAmount(deal.terms.token, deal.terms.amount)} to @${deal.terms.handle}`}</Button></div></div>
   } else if (deal.status === 'Live' && !timeoutOpen) {
     body = (
       <div className="grid gap-3">
         <p className="text-sm">The post must stay up for {fmtSpan(Number(deal.holdEnds - now))} more. If it is deleted or edited out of the terms, a check now refunds the project.</p>
         {!proof || proof.verdict !== 'fail' ? <div><ProofStep dealId={deal.id} kind="check" cta="Check post now" onProof={setProof} /></div>
-          : <Button variant="destructive" disabled={tx.busy} onClick={need(() => tx.send(() => e().refundOnFail(deal.id, proof.checkedAt, proof.signature)))}>{tx.busy ? 'Refunding…' : 'Refund the project'}</Button>}
+          : <Button variant="destructive" disabled={tx.busy} onClick={need(() => tx.send(() => refundOnFailTx(w.wallet!, deal.id, proof.checkedAt, proof.signature)))}>{tx.busy ? 'Refunding…' : 'Refund the project'}</Button>}
       </div>
     )
   }
@@ -110,19 +106,17 @@ function Actions({ deal, now, reload }: { deal: Deal; now: bigint; reload: () =>
     body = (
       <div className="grid gap-3">
         <p className="text-sm">{deal.status === 'Funded' ? 'No post was accepted in time.' : 'The payout was not claimed within 3 days of the hold ending.'} Anyone can return the funds to the project.</p>
-        <div><Button variant="outline" disabled={tx.busy} onClick={need(() => tx.send(() => e().refundTimeout(deal.id)))}>{tx.busy ? 'Refunding…' : 'Return funds to project'}</Button></div>
+        <div><Button variant="outline" disabled={tx.busy} onClick={need(() => tx.send(() => refundTimeoutTx(w.wallet!, deal.id)))}>{tx.busy ? 'Refunding…' : 'Return funds to project'}</Button></div>
       </div>
     )
   }
   if (!body) return null
   return (
     <Section title={isKol ? 'Your next step' : 'Next step'}>
-      <AnimatePresence mode="wait">
-        <motion.div key={`${deal.status}-${proof?.verdict ?? ''}`} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} transition={{ duration: 0.16 }} className="grid gap-3">
-          {body}
-          {tx.err && <Notice tone="bad">{tx.err}</Notice>}
-        </motion.div>
-      </AnimatePresence>
+      <div key={`${deal.status}-${proof?.verdict ?? ''}`} className="page-enter grid gap-3">
+        {body}
+        {tx.err && <Notice tone="bad">{tx.err}</Notice>}
+      </div>
     </Section>
   )
 }
@@ -138,7 +132,7 @@ export default function DealPage({ id }: { id: number }) {
     try {
       const d = await readDeal(id)
       if (d.status === 'None') { setErr(`There is no deal ${id} on this escrow.`); return }
-      const [ev, t, rc, bal] = await Promise.all([dealEvents(id), chainTime(), readReceipt(d.container), new Contract(d.terms.token, ERC20, reader()).balanceOf(d.container)])
+      const [ev, t, rc, bal] = await Promise.all([dealEvents(id), chainTime(), readReceipt(d.container), tokenBalance(d.terms.token, d.container)])
       setDeal(d); setEvents(ev); setNow(t); setReceipt(rc); setHeld(bal)
     } catch (e) { setErr(revertReason(e)) }
   }, [id])

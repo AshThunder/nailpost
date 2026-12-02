@@ -1,0 +1,30 @@
+# Fly.io config for the Nailpost verifier. Do not deploy until Chris approves spend and a live escrow exists.
+#   cd verifier && fly launch --no-deploy
+#   fly secrets set VERIFIER_KEY=... RPC_URL=https://rpc.xlayer.tech ESCROW=0x...
+#   fly deploy
+app = "nailpost-verifier"
+primary_region = "ams"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8787"
+  RPC_URL = "https://rpc.xlayer.tech"
+
+[http_service]
+  internal_port = 8787
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  [http_service.http_options]
+    idle_timeout = 60
+
+[checks]
+  [checks.health]
+    port = 8787
+    type = "http"
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"

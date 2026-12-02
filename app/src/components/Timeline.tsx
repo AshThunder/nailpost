@@ -1,4 +1,3 @@
-import { motion } from 'motion/react'
 import { cn } from '@/lib/utils'
 import type { Deal } from '@/lib/chain'
 import { fmtDate } from '@/lib/time'
@@ -22,10 +21,10 @@ export function Timeline({ deal, refundedAt, paidAt, now }: { deal: Deal; refund
       {steps.map((st, i) => (
         <li key={st.label} className="relative pr-3">
           {i < steps.length - 1 && <span aria-hidden className={cn('absolute top-[4px] left-3 right-0 h-px', st.state === 'done' ? 'bg-foreground' : 'bg-input')} />}
-          <motion.div layout className="relative flex">
+          <div className="relative flex">
             <Nail status={st.state === 'done' ? (st.label === 'Refunded' ? 'Refunded' : st.label === 'Paid' ? 'Paid' : 'Live') : st.state === 'now' ? 'Funded' : 'Pending'}
               className={cn(st.state === 'now' && 'ring-4 ring-brass-wash')} />
-          </motion.div>
+          </div>
           <p className={cn('mt-2.5 text-sm font-medium', (st.state === 'next' || st.state === 'skip') && 'text-muted-foreground', st.state === 'skip' && 'line-through')}>{st.label}</p>
           <p className="num mt-0.5 text-xs text-muted-foreground">{st.when ?? ''}</p>
         </li>

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { motion } from 'motion/react'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Choice } from '@/components/ui/choice'
 import { Button } from '@/components/ui/button'
 import { StatusTag, Notice } from '@/components/bits'
 import { fmtAmount, listDeals, revertReason, type Deal } from '@/lib/chain'
@@ -18,7 +17,7 @@ export function DealTable({ deals, empty }: { deals: Deal[]; empty: string }) {
       </thead>
       <tbody>
         {deals.map((d) => (
-          <motion.tr layout key={d.id} className="group cursor-pointer border-b border-border last:border-b-0 hover:bg-muted active:bg-secondary"
+          <tr key={d.id} className="group cursor-pointer border-b border-border last:border-b-0 hover:bg-muted active:bg-secondary"
             onClick={() => { location.hash = `#/d/${d.id}` }}>
             <td className="py-3 pr-4"><a href={`#/d/${d.id}`} className="num font-medium group-hover:underline">#{d.id}</a></td>
             <td className="py-3 pr-4">@{d.terms.handle}</td>
@@ -27,7 +26,7 @@ export function DealTable({ deals, empty }: { deals: Deal[]; empty: string }) {
             <td className="num py-3 text-muted-foreground">
               {d.status === 'Funded' ? `post by ${fmtDate(d.terms.postBy)}` : d.status === 'Live' ? `hold ends ${fmtDate(d.holdEnds)}` : 'settled'}
             </td>
-          </motion.tr>
+          </tr>
         ))}
       </tbody>
     </table>
@@ -57,11 +56,8 @@ export default function Deals() {
       <section>
         <div className="mb-3 flex items-center justify-between gap-4">
           <h2 className="font-semibold">Deals on this escrow</h2>
-          <ToggleGroup type="single" variant="outline" size="sm" spacing={0} value={filter} onValueChange={(v) => v && setFilter(v as keyof typeof FILTERS)} aria-label="Filter deals">
-            <ToggleGroupItem value="all">All</ToggleGroupItem>
-            <ToggleGroupItem value="open">Open</ToggleGroupItem>
-            <ToggleGroupItem value="settled">Settled</ToggleGroupItem>
-          </ToggleGroup>
+          <Choice label="Filter deals" value={filter} onChange={(v) => setFilter(v as keyof typeof FILTERS)}
+            options={[{value:'all',label:'All'},{value:'open',label:'Open'},{value:'settled',label:'Settled'}]} />
         </div>
         <div className="rounded-lg border border-border bg-card px-5">
           {err ? <div className="py-4"><Notice tone="bad">Could not read the chain: {err}</Notice></div>

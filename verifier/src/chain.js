@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { Contract, JsonRpcProvider, Wallet } from 'ethers';
 
 const here = new URL('.', import.meta.url);
@@ -14,6 +14,8 @@ export function config() {
     rpc: process.env.RPC_URL || deploy.rpc || 'http://127.0.0.1:8546',
     escrow: process.env.ESCROW || deploy.escrow,
     keyFile: process.env.VERIFIER_KEY_FILE || new URL('../../.fork/verifier.key', here).pathname,
+    // VERIFIER_KEY may hold the hex key (Fly/Render secret). Never log it.
+    key: process.env.VERIFIER_KEY || undefined,
   };
 }
 
@@ -23,9 +25,10 @@ export function connect(cfg = config()) {
   return { provider, escrow, cfg };
 }
 
-/** Loads the verifier key from a chmod-600 file. Never logged. */
+/** Loads the verifier key from VERIFIER_KEY or a chmod-600 file. The key is never logged. */
 export function loadSigner(cfg = config()) {
-  const key = readFileSync(cfg.keyFile, 'utf8').trim();
+  const key = (cfg.key || (cfg.keyFile && existsSync(cfg.keyFile) && readFileSync(cfg.keyFile, 'utf8')) || '').trim();
+  if (!key) throw new Error('Verifier key missing. Set VERIFIER_KEY or VERIFIER_KEY_FILE.');
   return new Wallet(key);
 }
 

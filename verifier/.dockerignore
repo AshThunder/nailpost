@@ -1,0 +1,8 @@
+node_modules
+test
+*.md
+.env
+.env.*
+!.env.example
+*.key
+.fork
