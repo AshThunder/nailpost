@@ -7,8 +7,8 @@ import { Notice, Row, Section, StatusTag } from '@/components/bits'
 import { TermsCard } from '@/components/TermsCard'
 import { Timeline } from '@/components/Timeline'
 import {
-  REFUND_REASON, cfg, chainTime, circuitName, claimTx, dealEvents, fetchProof, fmtAmount, formatUnits, gatewayUrl, parseProof,
-  readDeal, readReceipt, refundOnFailTx, refundTimeoutTx, revertReason, submitPostTx, tokenBalance, tokenInfo, verifierPage,
+  REFUND_REASON, cfg, chainTime, circuitName, claimTx, dealEvents, fetchProof, fmtAmount, formatUnits, gatewayUrl, isDemo, parseProof,
+  readDeal, readReceipt, refundOnFailTx, refundTimeoutTx, revertReason, skipHold, submitPostTx, tokenBalance, tokenInfo, verifierPage,
   type Deal, type DealEvent, type Proof,
 } from '@/lib/chain'
 import { fmtDate, fmtSpan, short } from '@/lib/time'
@@ -82,7 +82,7 @@ function Actions({ deal, now, reload }: { deal: Deal; now: bigint; reload: () =>
             <div><Button disabled={tx.busy} onClick={need(() => tx.send(() => submitPostTx(w.wallet!, deal.id, proof.postId!, proof.checkedAt, proof.signature)))}>{tx.busy ? 'Submitting…' : 'Submit post and start hold'}</Button></div></>}
       </div>
     ) : (
-      <p className="text-sm text-muted-foreground">Waiting for @{deal.terms.handle} to post. Accepted until {fmtDate(deal.terms.postBy)}. {!w.address && 'Connect the creator wallet to submit a post.'}</p>
+      <p className="text-sm text-muted-foreground">Waiting for @{deal.terms.handle} to post. Accepted until {fmtDate(deal.terms.postBy)}. {isDemo() ? 'Switch to the creator in the banner to submit a post.' : !w.address && 'Connect the creator wallet to submit a post.'}</p>
     )
   } else if (deal.status === 'Funded') {
     body = <p className="text-sm text-muted-foreground">The post deadline passed. The project can take the funds back {timeoutOpen ? 'now' : `after ${fmtDate(deal.terms.postBy + POST_GRACE)}`}.</p>
@@ -97,6 +97,7 @@ function Actions({ deal, now, reload }: { deal: Deal; now: bigint; reload: () =>
     body = (
       <div className="grid gap-3">
         <p className="text-sm">The post must stay up for {fmtSpan(Number(deal.holdEnds - now))} more. If it is deleted or edited out of the terms, a check now refunds the project.</p>
+        {isDemo() && <div><Button variant="outline" onClick={() => { skipHold(deal.id); reload() }}>Skip hold window (demo)</Button></div>}
         {!proof || proof.verdict !== 'fail' ? <div><ProofStep dealId={deal.id} kind="check" cta="Check post now" onProof={setProof} /></div>
           : <Button variant="destructive" disabled={tx.busy} onClick={need(() => tx.send(() => refundOnFailTx(w.wallet!, deal.id, proof.checkedAt, proof.signature)))}>{tx.busy ? 'Refunding…' : 'Refund the project'}</Button>}
       </div>
@@ -165,7 +166,7 @@ export default function DealPage({ id }: { id: number }) {
               <Row k="Held now" mono>{held !== undefined ? `${formatUnits(held, t.decimals)} ${t.symbol}` : '…'}</Row>
               <Row k="Container" mono>{deal.container}</Row>
               <Row k="Circuit" mono>{circuitName(deal.circuitId)}</Row>
-              <Row k="Receipt page" mono><a className="underline underline-offset-2 hover:text-brass-ink" href={`${gatewayUrl(deal.circuitId)}/receipt.json`} target="_blank" rel="noreferrer">{gatewayUrl(deal.circuitId).replace('https://', '')}/receipt.json</a></Row>
+              <Row k="Receipt page" mono>{gatewayUrl(deal.circuitId) ? <a className="underline underline-offset-2 hover:text-brass-ink" href={`${gatewayUrl(deal.circuitId)}/receipt.json`} target="_blank" rel="noreferrer">{gatewayUrl(deal.circuitId).replace('https://', '')}/receipt.json</a> : <span className="text-muted-foreground">Written into the deal container; shown below when settled. On DeWEB after mainnet launch.</span>}</Row>
               <Row k="Project" mono>{deal.funder}</Row>
               <Row k="Creator" mono>{deal.terms.kol}</Row>
               {deal.postId > 0n && <Row k="Post" mono><a className="underline underline-offset-2 hover:text-brass-ink" href={`https://x.com/${deal.terms.handle}/status/${deal.postId}`} target="_blank" rel="noreferrer">x.com/{deal.terms.handle}/status/{String(deal.postId)}</a></Row>}

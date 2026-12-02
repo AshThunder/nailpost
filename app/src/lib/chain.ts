@@ -1,8 +1,11 @@
-import deploy from '@/generated/deploy.json'
+import deploy from '@/demo/deploy.json'
+import * as demo from './demo'
 import { DEAL_TYPES, TERMS_TYPES, decodeReturn, decodeTuple, encodeFun, formatUnits, parseUnits, formatEther, addrEq, type AbiType } from './abi'
 import { rpc, injected, connectInjected, type Wallet, type Log, type Receipt, RpcError } from './rpc'
 
 export { formatUnits, parseUnits, formatEther, addrEq, injected }
+export const isDemo = demo.isDemo
+export { skipHold, resetDemo, DEMO_PROJECT, DEMO_CREATOR, SAMPLE, onDemoChange, demoWallet } from './demo'
 export type { Wallet }
 
 export const cfg = deploy
@@ -54,7 +57,7 @@ const viewUint = async (to: string, selector: string, types: AbiType[] = [], val
   decodeReturn('uint256', await call(to, encodeFun(selector, types, values))) as bigint
 
 export const circuitName = (id: bigint) => `${id}.2.${cfg.processorNumber}.tape`
-export const gatewayUrl = (id: bigint) => `https://${id}-2-${cfg.processorNumber}.tapekit.org`
+export const gatewayUrl = (id: bigint) => demo.isDemo() ? '' : `https://${id}-2-${cfg.processorNumber}.tapekit.org`
 
 function toDeal(id: number, fields: unknown[]): Deal {
   const t = fields[7] as unknown[]
@@ -74,20 +77,23 @@ function toDeal(id: number, fields: unknown[]): Deal {
   }
 }
 
-export const setupFee = () => viewUint(cfg.escrow, sel.setupFee)
-export const platformBps = () => viewUint(cfg.escrow, sel.platformBps)
-export const dealCount = async () => Number(await viewUint(cfg.escrow, sel.dealCount))
+export const setupFee = () => demo.isDemo() ? demo.demoSetupFee() : viewUint(cfg.escrow, sel.setupFee)
+export const platformBps = () => demo.isDemo() ? demo.demoPlatformBps() : viewUint(cfg.escrow, sel.platformBps)
+export const dealCount = async () => demo.isDemo() ? demo.demoDealCount() : Number(await viewUint(cfg.escrow, sel.dealCount))
 export async function readDeal(id: number) {
+  if (demo.isDemo()) return demo.demoReadDeal(id)
   const raw = await call(cfg.escrow, encodeFun(sel.getDeal, ['uint256'], [BigInt(id)]))
   return toDeal(id, decodeReturn({ tuple: DEAL_TYPES }, raw) as unknown[])
 }
 export async function listDeals(): Promise<Deal[]> {
+  if (demo.isDemo()) return demo.demoListDeals()
   const n = await dealCount()
   return Promise.all(Array.from({ length: n }, (_, i) => readDeal(n - i)))
 }
 
 export type DealEvent = { name: string; args: Record<string, unknown>; block: number; tx: string; time?: number }
 export async function dealEvents(id: number): Promise<DealEvent[]> {
+  if (demo.isDemo()) return demo.demoEvents(id)
   const topic1 = '0x' + id.toString(16).padStart(64, '0')
   const logs: Log[] = await rpc(rpcUrl, 'eth_getLogs', [{ address: cfg.escrow, topics: [null, topic1], fromBlock: '0x' + Number(cfg.deployBlock).toString(16), toBlock: 'latest' }])
   const out: DealEvent[] = []
@@ -128,6 +134,7 @@ function decodeEvent(name: string, l: Log): Record<string, unknown> {
 }
 
 export async function readReceipt(container: string): Promise<string | null> {
+  if (demo.isDemo()) return demo.demoReceipt(container)
   try {
     const raw = await call(cfg.registry, encodeFun(REG_READ, ['address', 'string'], [container, '/receipt.json']))
     const bytes = decodeReturn('bytes', raw) as string
@@ -139,20 +146,23 @@ export async function readReceipt(container: string): Promise<string | null> {
 }
 
 export async function chainTime() {
+  if (demo.isDemo()) return demo.demoChainTime()
   const b = await rpc(rpcUrl, 'eth_getBlockByNumber', ['latest', false])
   return BigInt(b.timestamp)
 }
 
 export async function tokenBalance(token: string, owner: string) {
+  if (demo.isDemo()) return demo.demoBalance(token, owner)
   return decodeReturn('uint256', await call(token, encodeFun(ERC20.balanceOf, ['address'], [owner]))) as bigint
 }
 export async function tokenAllowance(token: string, owner: string, spender: string) {
+  if (demo.isDemo()) return demo.demoAllowance()
   return decodeReturn('uint256', await call(token, encodeFun(ERC20.allowance, ['address', 'address'], [owner, spender]))) as bigint
 }
 
 export async function connectWallet() {
+  if (demo.isDemo()) return demo.demoWallet(demo.DEMO_PROJECT)
   const w = await connectInjected(cfg.chainId, cfg.rpc, 'X Layer')
-  // After a successful connect, prefer the wallet's RPC so the UI sees the same chain the user is on.
   return w
 }
 
@@ -161,25 +171,32 @@ function termsTuple(t: Terms): unknown[] {
 }
 
 export async function approveToken(w: Wallet, token: string, amount: bigint) {
+  if (demo.isDemo()) return w.send({ to: token, data: '0x' })
   return w.send({ to: token, data: encodeFun(ERC20.approve, ['address', 'uint256'], [cfg.escrow, amount]) })
 }
 export async function createDealTx(w: Wallet, t: Terms, fee: bigint) {
+  if (demo.isDemo()) return demo.demoCreate(w, t)
   return w.send({ to: cfg.escrow, data: encodeFun(sel.createDeal, [{ tuple: TERMS_TYPES }], [termsTuple(t)]), value: fee })
 }
 export async function submitPostTx(w: Wallet, dealId: number, postId: string | bigint, checkedAt: string | bigint, signature: string) {
+  if (demo.isDemo()) return demo.demoSubmit(dealId, postId)
   return w.send({ to: cfg.escrow, data: encodeFun(sel.submitPost, ['uint256', 'uint64', 'uint64', 'bytes'], [BigInt(dealId), BigInt(postId), BigInt(checkedAt), signature]) })
 }
 export async function claimTx(w: Wallet, dealId: number, checkedAt: string | bigint, signature: string) {
+  if (demo.isDemo()) return demo.demoClaim(dealId)
   return w.send({ to: cfg.escrow, data: encodeFun(sel.claim, ['uint256', 'uint64', 'bytes'], [BigInt(dealId), BigInt(checkedAt), signature]) })
 }
 export async function refundOnFailTx(w: Wallet, dealId: number, checkedAt: string | bigint, signature: string) {
+  if (demo.isDemo()) return demo.demoRefundOnFail(dealId)
   return w.send({ to: cfg.escrow, data: encodeFun(sel.refundOnFail, ['uint256', 'uint64', 'bytes'], [BigInt(dealId), BigInt(checkedAt), signature]) })
 }
 export async function refundTimeoutTx(w: Wallet, dealId: number) {
+  if (demo.isDemo()) return demo.demoRefundTimeout(dealId)
   return w.send({ to: cfg.escrow, data: encodeFun(sel.refundTimeout, ['uint256'], [BigInt(dealId)]) })
 }
 
 export function createdDealId(rec: Receipt): number {
+  if (demo.isDemo()) return demo.demoCreatedId(rec)
   const ev = rec.logs.find((l) => l.topics[0]?.toLowerCase() === evTopic.DealCreated && l.address.toLowerCase() === cfg.escrow.toLowerCase())
   if (!ev) throw new Error('The deal was created but its id could not be read from the receipt.')
   return Number(BigInt(ev.topics[1]))
@@ -195,6 +212,7 @@ export function parseProof(raw: string, dealId: number): Proof {
 }
 
 export async function fetchProof(dealId: number, kind: 'post' | 'hold' | 'check', post?: string) {
+  if (demo.isDemo()) return demo.demoFetchProof(dealId, kind, post)
   const u = new URL('/attest', cfg.verifierUrl)
   u.searchParams.set('deal', String(dealId)); u.searchParams.set('kind', kind)
   if (post) u.searchParams.set('post', post)

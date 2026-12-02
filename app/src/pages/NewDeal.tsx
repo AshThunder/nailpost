@@ -5,7 +5,7 @@ import { Label } from '@/components/ui/label'
 import { Choice } from '@/components/ui/choice'
 import { Notice, Section } from '@/components/bits'
 import { TermsCard } from '@/components/TermsCard'
-import { approveToken, cfg, createDealTx, createdDealId, formatEther, parseUnits, platformBps, revertReason, setupFee, tokenAllowance, type Terms } from '@/lib/chain'
+import { approveToken, cfg, createDealTx, createdDealId, DEMO_PROJECT, demoWallet, formatEther, isDemo, parseUnits, platformBps, revertReason, SAMPLE, setupFee, tokenAllowance, type Terms } from '@/lib/chain'
 import { useWallet } from '@/lib/wallet'
 
 const HOLDS = [['86400', '24 hours'], ['259200', '3 days'], ['604800', '7 days']] as const
@@ -45,15 +45,16 @@ export default function NewDeal() {
   async function submit(e: FormEvent) {
     e.preventDefault()
     setErr(undefined)
-    if (!w.wallet) { await w.connect(); return }
+    const signer = w.wallet ?? (isDemo() ? demoWallet(w.address || DEMO_PROJECT) : undefined)
+    if (!signer) { await w.connect(); return }
     if (terms.postBy <= terms.notBefore) { setErr('The post deadline must be after the earliest post time.'); return }
     const s: Step[] = [{ label: `Allow escrow to take ${f.amount} ${f.token}`, state: 'run' }, { label: 'Create deal, tape out its circuit and open its container', state: 'wait' }]
     setSteps([...s])
     try {
-      if ((await tokenAllowance(tokenAddr, w.address!, cfg.escrow)) < terms.amount) await approveToken(w.wallet, tokenAddr, terms.amount)
+      if ((await tokenAllowance(tokenAddr, signer.address, cfg.escrow)) < terms.amount) await approveToken(signer, tokenAddr, terms.amount)
       s[0].state = 'done'; s[1].state = 'run'; setSteps([...s])
       const fee = await setupFee()
-      const rc = await createDealTx(w.wallet, terms, fee)
+      const rc = await createDealTx(signer, terms, fee)
       s[1].state = 'done'; setSteps([...s])
       location.hash = `#/d/${createdDealId(rc)}`
     } catch (x) {
@@ -68,6 +69,15 @@ export default function NewDeal() {
       <div>
         <h1 className="text-[2rem] leading-tight font-semibold tracking-[-0.02em]">New deal</h1>
         <p className="mt-2 max-w-[62ch] text-muted-foreground">Set what the post must contain and how long it must stay up. The fee is locked in a container made for this deal alone.</p>
+        {isDemo() && (
+          <p className="mt-3">
+            <button type="button" className="text-sm text-brass-ink underline underline-offset-2 hover:text-foreground"
+              onClick={() => setF({ ...f, handle: SAMPLE.handle, kol: SAMPLE.kol, amount: SAMPLE.amount, hold: '86400', link: SAMPLE.link, tag: SAMPLE.tag, text: SAMPLE.text })}>
+              Fill a sample deal
+            </button>
+            <span className="text-sm text-muted-foreground"> — then lock funds. No wallet and no real USDC are used.</span>
+          </p>
+        )}
       </div>
       <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_25rem]">
         <form onSubmit={submit} className="grid gap-6" noValidate={false}>
@@ -117,8 +127,8 @@ export default function NewDeal() {
           </Section>
 
           <div className="flex flex-wrap items-center gap-4">
-            <Button type="submit" size="lg" disabled={busy}>{!w.address ? 'Connect wallet to fund' : busy ? 'Waiting for wallet…' : 'Lock funds and create deal'}</Button>
-            <p className="text-sm text-muted-foreground">Two wallet prompts: token approval, then the deal.</p>
+            <Button type="submit" size="lg" disabled={busy}>{busy ? 'Working…' : isDemo() ? 'Lock funds (demo)' : !w.address ? 'Connect wallet to fund' : 'Lock funds and create deal'}</Button>
+            <p className="text-sm text-muted-foreground">{isDemo() ? 'Simulated: the fee is recorded in this browser only.' : 'Two wallet prompts: token approval, then the deal.'}</p>
           </div>
           {steps.length > 0 && (
             <ol className="page-enter grid gap-2 text-sm">

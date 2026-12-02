@@ -1,0 +1,16 @@
+{
+  "chainId": 196,
+  "rpc": "",
+  "escrow": "0x000000000000000000000000000000000000e5c0",
+  "processorNumber": 0,
+  "circuits": "0x000000000000000000000000000000000000c1c0",
+  "registry": "0x0000000000000000000000000000000000009e90",
+  "tokens": {
+    "USDC": "0x74b7F16337b8972027F6196A17a631aC6dE26d22",
+    "USDT": "0x1E4a5963aBFD975d8c9021ce480b42188849D41d",
+    "USDT0": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736"
+  },
+  "deployBlock": 0,
+  "verifierUrl": "",
+  "network": "Demo — no real funds"
+}

@@ -11,6 +11,6 @@ const pub = {
 };
 mkdirSync(`${ROOT}app/src/generated`, { recursive: true });
 writeFileSync(`${ROOT}app/src/generated/abi.json`, JSON.stringify(abi));
-writeFileSync(`${ROOT}app/src/generated/deploy.json`, JSON.stringify(pub, null, 2));
+writeFileSync(`${ROOT}app/src/generated/deploy.local.json`, JSON.stringify(pub, null, 2));
 writeFileSync(`${ROOT}verifier/src/abi.json`, JSON.stringify(abi));
 console.log('synced', pub.escrow);

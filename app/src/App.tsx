@@ -1,6 +1,6 @@
 import { Suspense, lazy } from 'react'
 import { Button } from '@/components/ui/button'
-import { cfg } from '@/lib/chain'
+import { cfg, isDemo, resetDemo } from '@/lib/chain'
 import { short } from '@/lib/time'
 import { WalletProvider, useHashRoute, useWallet } from '@/lib/wallet'
 import { cn } from '@/lib/utils'
@@ -9,6 +9,28 @@ const Deals = lazy(() => import('@/pages/Deals'))
 const NewDeal = lazy(() => import('@/pages/NewDeal'))
 const DealPage = lazy(() => import('@/pages/DealPage'))
 const Creator = lazy(() => import('@/pages/Creator'))
+
+function DemoBanner() {
+  const w = useWallet()
+  return (
+    <div className="border-b border-brass/40 bg-brass-wash">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-6 py-2.5 text-sm text-brass-ink">
+        <p className="min-w-0 flex-1">
+          <strong className="font-semibold">Demo — no real funds.</strong> You can click through a full deal here. Nothing is sent to X Layer. Mainnet launch is pending.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs">Viewing as</span>
+          <button type="button" onClick={() => w.setRole?.('project')}
+            className={`h-8 cursor-pointer rounded-md border px-2.5 ${w.role === 'project' ? 'border-foreground bg-primary text-primary-foreground' : 'border-input bg-card hover:bg-muted active:bg-secondary'}`}>Project</button>
+          <button type="button" onClick={() => w.setRole?.('creator')}
+            className={`h-8 cursor-pointer rounded-md border px-2.5 ${w.role === 'creator' ? 'border-foreground bg-primary text-primary-foreground' : 'border-input bg-card hover:bg-muted active:bg-secondary'}`}>Creator</button>
+          <button type="button" onClick={() => { resetDemo(); location.hash = '#/' }}
+            className="h-8 cursor-pointer rounded-md border border-input bg-card px-2.5 hover:bg-muted active:bg-secondary">Reset demo</button>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 const NAV = [['#/', 'Deals'], ['#/new', 'New deal'], ['#/creator', 'For creators']] as const
 
@@ -33,7 +55,9 @@ function Header({ route }: { route: string }) {
         </nav>
         <div className="ml-auto flex items-center gap-4">
           <span className="hidden text-sm text-muted-foreground sm:inline">{cfg.network}</span>
-          {w.address
+          {isDemo()
+            ? <span className="num flex h-9 items-center gap-2 rounded-md border border-input px-3 text-[0.82rem]"><span className="size-2 rounded-full bg-brass" aria-hidden />{w.role === 'creator' ? 'Creator' : 'Project'} {w.address ? short(w.address) : ''}</span>
+            : w.address
             ? <span className="num flex h-9 items-center gap-2 rounded-md border border-input px-3 text-[0.82rem]"><span className="size-2 rounded-full bg-ok" aria-hidden />{short(w.address)}</span>
             : <Button onClick={w.connect} disabled={w.busy}>{w.busy ? 'Connecting…' : 'Connect wallet'}</Button>}
         </div>
@@ -58,9 +82,12 @@ export default function App() {
   return (
     <WalletProvider>
       <Header route={route} />
+      {isDemo() && <DemoBanner />}
       <Routes route={route} />
       <footer className="mx-auto max-w-6xl border-t border-border px-6 py-6 text-xs text-muted-foreground">
-        Funds sit in each deal's own TapeOut container on X Layer. This page reads the chain directly; nothing is stored on a server.
+        {isDemo()
+          ? 'This is a walkthrough with simulated data. No transaction is sent and no funds move. Mainnet launch is pending.'
+          : "Funds sit in each deal's own TapeOut container on X Layer. This page reads the chain directly; nothing is stored on a server."}
       </footer>
     </WalletProvider>
   )
